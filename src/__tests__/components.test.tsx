@@ -1,11 +1,12 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
+import { cleanup, fireEvent, render } from '@testing-library/react-native';
 import { PrimaryButton, SecondaryButton, IconButton } from '@/components/Buttons';
 import { BookmarkButton, ReadingProgress, ThemeSelector, SearchBar, LoadingState } from '@/components/Controls';
 import { ContentCard, BookCard } from '@/components/Cards';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
 jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Text: RNText } = require('react-native');
   return { Ionicons: (props: { name: string }) => <RNText>{props.name}</RNText> };
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText } from '@/components/AppText';
@@ -10,7 +10,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 export default function SplashScreen() {
   const { colors, radius, space, motion } = useAppTheme();
   const reduced = useReducedMotion();
-  const fade = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  const fade = useState(() => new Animated.Value(reduced ? 1 : 0))[0];
 
   useEffect(() => {
     if (!reduced) {

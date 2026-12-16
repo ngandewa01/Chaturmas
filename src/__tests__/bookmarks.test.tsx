@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/theme/ThemeProvider';
 import { BookmarksProvider, useBookmarks } from '@/state/BookmarksProvider';
 
 jest.mock('@expo/vector-icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Text: RNText } = require('react-native');
   return { Ionicons: (props: { name: string }) => <RNText>{props.name}</RNText> };
 });

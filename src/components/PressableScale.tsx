@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import { Animated, AccessibilityProps, GestureResponderEvent, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -17,7 +17,7 @@ interface PressableScaleProps extends Omit<PressableProps, 'style'>, Accessibili
 export function PressableScale({ style, scale = true, onPressIn, onPressOut, children, ...rest }: PressableScaleProps) {
   const { motion } = useAppTheme();
   const reduced = useReducedMotion();
-  const value = useRef(new Animated.Value(1)).current;
+  const value = useState(() => new Animated.Value(1))[0];
 
   const animateTo = (to: number) => {
     Animated.timing(value, {

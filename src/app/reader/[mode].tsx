@@ -23,7 +23,7 @@ const ZOOM_STEPS = [1, 1.5, 2, 3] as const;
 export default function ReaderScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const mode: ReaderMode = params.mode === 'original' ? 'original' : 'modern';
-  const { colors, radius, space, touchTarget } = useAppTheme();
+  const { colors, space } = useAppTheme();
   const { isBookmarked, toggle } = useBookmarks();
   const [page, setPage] = useState(0);
   const bookmarkId = `${mode}:page-${page + 1}`;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, ViewStyle, StyleProp } from 'react-native';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -10,7 +10,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 export function FadeRise({ index = 0, children, style }: { index?: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const { motion } = useAppTheme();
   const reduced = useReducedMotion();
-  const progress = useRef(new Animated.Value(0)).current;
+  const progress = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     const delay = Math.min(index, 6) * 40;
@@ -30,7 +30,7 @@ export function FadeRise({ index = 0, children, style }: { index?: number; child
 /** Cross-fade for content swaps (reader mode switch). Opacity only, so it is safe with reduced motion. */
 export function CrossFade({ keyValue, children }: { keyValue: string; children: React.ReactNode }) {
   const { motion } = useAppTheme();
-  const opacity = useRef(new Animated.Value(1)).current;
+  const opacity = useState(() => new Animated.Value(1))[0];
   const first = useRef(true);
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function CrossFade({ keyValue, children }: { keyValue: string; children: 
 export function SettleIcon({ active, children }: { active: boolean; children: React.ReactNode }) {
   const { motion } = useAppTheme();
   const reduced = useReducedMotion();
-  const y = useRef(new Animated.Value(0)).current;
+  const y = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     if (!active || reduced) return;

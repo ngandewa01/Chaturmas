@@ -26,7 +26,7 @@ export default function ProfileScreen() {
         <SectionHeader title="सुलभता" />
         <View style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.md }}>
           <AppText variant="body" color="textSecondary">
-            मजकूराचा आकार फोनच्या सेटिंग्जनुसार वाढेल. हालचाल कमी करण्याची सेटिंग असल्यास अॅप आपोआप साधी हालचाल वापरेल.
+            मजकूराचा आकार फोनच्या सेटिंग्जनुसार वाढेल. हालचाल कमी करण्याची सेटिंग असल्यास येथे आपोआप साधी हालचाल वापरली जाईल.
           </AppText>
         </View>
       </ScrollView>

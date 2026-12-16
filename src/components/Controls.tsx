@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, TextInput, View } from 'react-native';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Ionicons } from '@expo/vector-icons';
@@ -76,7 +76,7 @@ export function BookmarkButton({ active, onToggle, label = 'खूण' }: { acti
 export function LoadingState({ label = 'लोड होत आहे' }: { label?: string }) {
   const { colors, radius, space } = useAppTheme();
   const reduced = useReducedMotion();
-  const pulse = useRef(new Animated.Value(0.5)).current;
+  const pulse = useState(() => new Animated.Value(0.5))[0];
 
   useEffect(() => {
     if (reduced) {
@@ -126,7 +126,7 @@ export function ThemeSelector({ value, onChange }: { value: ThemePreference; onC
             accessibilityState={{ selected, checked: selected }}
             style={{ flex: 1, minHeight: touchTarget - 8, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? colors.surface : 'transparent', marginHorizontal: space.xxs }}
           >
-            <AppText variant="label" color={selected ? 'primary' : 'textSecondary'}>{opt.label}</AppText>
+            <AppText variant="label" color={selected ? 'text' : 'textSecondary'}>{opt.label}</AppText>
           </PressableScale>
         );
       })}
