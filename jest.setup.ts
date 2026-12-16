@@ -21,6 +21,10 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedStyle: () => ({}),
     useAnimatedScrollHandler: () => () => {},
     withTiming: identity,
+    withSpring: (v: unknown, _c?: unknown, cb?: (finished: boolean) => void) => {
+      cb?.(true);
+      return v;
+    },
     withDelay: (_: unknown, v: unknown) => v,
     withSequence: (...values: unknown[]) => values[values.length - 1],
     withRepeat: identity,
@@ -28,6 +32,7 @@ jest.mock('react-native-reanimated', () => {
     Extrapolation: { CLAMP: 'clamp' },
     Easing: { bezier: () => identity },
     useDerivedValue: (fn: () => unknown) => ({ value: fn() }),
+    isSharedValue: (v: unknown) => typeof v === 'object' && v !== null && 'value' in v && 'set' in v,
   };
 });
 
@@ -38,4 +43,9 @@ jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   ImpactFeedbackStyle: { Light: 'light' },
   NotificationFeedbackType: { Success: 'success' },
+}));
+
+// Worklet scheduling runs synchronously in tests.
+jest.mock('react-native-worklets', () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
 }));

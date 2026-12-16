@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ThemeProvider, useAppTheme } from '@/theme/ThemeProvider';
 import { BookmarksProvider } from '@/state/BookmarksProvider';
 import {
@@ -34,11 +35,13 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
-    <ThemeProvider>
-      <BookmarksProvider>
-        <ThemedStack />
-      </BookmarksProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider>
+        <BookmarksProvider>
+          <ThemedStack />
+        </BookmarksProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 

@@ -1,7 +1,8 @@
 import React from 'react';
 import { Text } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
-import { BookPage, PageTurnView, toDevanagari, usePageTurn } from '@/components/BookPage';
+import { BookPage, PageTurnView, edgeAngle, shouldCommit, toDevanagari, usePageTurn } from '@/components/BookPage';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { paperThemes } from '@/theme/tokens';
 
@@ -29,7 +30,11 @@ describe('page turn', () => {
 
   it('turns forward and back and stays within the book', async () => {
     jest.useFakeTimers();
-    const q = await render(<ThemeProvider initial="light"><Harness /></ThemeProvider>);
+    const q = await render(
+      <GestureHandlerRootView>
+        <ThemeProvider initial="light"><Harness /></ThemeProvider>
+      </GestureHandlerRootView>,
+    );
     const page = () => q.getByTestId('page').props.children;
     await fireEvent.press(q.getByTestId('prev'));
     expect(page()).toBe('0');
@@ -55,5 +60,31 @@ describe('page turn', () => {
     expect(q.getByText('संपूर्ण चातुर्मास')).toBeTruthy();
     expect(q.getByLabelText('पान 12')).toBeTruthy();
     expect(q.getByText('— १२ —')).toBeTruthy();
+  });
+});
+
+describe('finger tracking', () => {
+  it('keeps the fore-edge under the finger', () => {
+    expect(edgeAngle(300, 300)).toBeCloseTo(0); // edge at the right: page flat
+    expect(edgeAngle(150, 300)).toBeCloseTo(-60); // halfway across: cos(60°) = 0.5
+    expect(edgeAngle(0, 300)).toBeCloseTo(-90); // edge at the spine: edge-on
+    expect(edgeAngle(-40, 300)).toBeCloseTo(-90); // clamped past the spine
+    expect(edgeAngle(360, 300)).toBeCloseTo(0); // clamped past the right edge
+  });
+
+  it('completes a forward turn past halfway or on a left flick, and settles back otherwise', () => {
+    expect(shouldCommit(1, -70, 0)).toBe(true); // edge past the middle
+    expect(shouldCommit(1, -50, 0)).toBe(false); // edge not yet at the middle
+    expect(shouldCommit(1, -20, 0)).toBe(false);
+    expect(shouldCommit(1, -20, -800)).toBe(true); // quick flick left
+    expect(shouldCommit(1, -70, 800)).toBe(false); // flicked back to the right
+  });
+
+  it('completes a backward turn past halfway or on a right flick', () => {
+    expect(shouldCommit(-1, -20, 0)).toBe(true);
+    expect(shouldCommit(-1, -70, 0)).toBe(false);
+    expect(shouldCommit(-1, -50, 0)).toBe(true);
+    expect(shouldCommit(-1, -70, 800)).toBe(true);
+    expect(shouldCommit(-1, -20, -800)).toBe(false);
   });
 });

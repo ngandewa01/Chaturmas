@@ -27,14 +27,15 @@ export default function ReaderScreen() {
   const mode: ReaderMode = params.mode === 'original' ? 'original' : 'modern';
   const { space, mode: themeMode } = useAppTheme();
   const { isBookmarked, toggle } = useBookmarks();
-  const turn = usePageTurn(PAGE_COUNT);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const zoom = ZOOM_STEPS[zoomIndex];
+  // When a scan is zoomed in, horizontal drags pan the scan instead of turning the page.
+  const turn = usePageTurn(PAGE_COUNT, { swipeEnabled: mode === 'modern' || zoom === 1 });
   const [paperKey, setPaperKey] = useState<PaperKey>(themeMode === 'dark' ? 'night' : 'cream');
   const [fontSize, setFontSize] = useState<number>(readerSettings.defaultFontSize);
   const [lineSpacing, setLineSpacing] = useState<number>(readerSettings.defaultLineSpacing);
-  const [zoomIndex, setZoomIndex] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const paper = paperThemes[paperKey];
-  const zoom = ZOOM_STEPS[zoomIndex];
   const page = turn.page;
   const bookmarkId = `${mode}:page-${page + 1}`;
   const title = mode === 'original' ? 'मूळ पाने' : 'आधुनिक मजकूर';
@@ -99,8 +100,7 @@ export default function ReaderScreen() {
 
       <View style={{ flex: 1, paddingHorizontal: space.md, paddingBottom: space.xs }}>
         <CrossFade keyValue={mode}>
-          {/* When a scan is zoomed in, horizontal drags pan the scan instead of turning the page. */}
-          <PageTurnView turn={turn} renderPage={renderPage} swipeEnabled={mode === 'modern' || zoom === 1} />
+          <PageTurnView turn={turn} renderPage={renderPage} />
         </CrossFade>
       </View>
 
