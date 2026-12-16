@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "संपूर्ण चातुर्मास",
+    "slug": "sampurn-chaturmas",
+    "version": "0.2.0",
+    "scheme": "sampurnchaturmas",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.example.sampurnchaturmas"
+    },
+    "android": {
+      "package": "com.example.sampurnchaturmas",
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#172D59",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160
+        }
+      ],
+      "expo-font"
+    ]
+  }
+}
