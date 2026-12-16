@@ -90,7 +90,31 @@ export function BookCard({ title, subtitle, progress, pages, onPress }: { title:
   );
 }
 
+/** Large generated cover for the book (no real artwork): gold frame, spine shade, icon and serif title. */
+export function BookCover({ title, width = 176 }: { title: string; width?: number }) {
+  const { colors, space, radius, iconSize, drop } = useAppTheme();
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`${title} मुखपृष्ठ`}
+      style={[styles.bigCover, { width, height: Math.round(width * 1.4), backgroundColor: colors.primary, borderRadius: space.xs, padding: space.lg, boxShadow: drop }]}
+    >
+      <View style={[styles.bigFrame, { borderColor: colors.accent, borderRadius: radius.sm }]} />
+      <View style={[styles.bigFrameInner, { borderColor: colors.accent, borderRadius: radius.sm / 2 }]} />
+      <View style={styles.bigSpine} />
+      <Ionicons name="book-outline" size={iconSize.xl} color={colors.accent} accessibilityElementsHidden />
+      <AppText variant="title" color="textOnPrimary" align="center" style={{ marginTop: space.sm }}>{title}</AppText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  bigCover: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  bigFrame: { position: 'absolute', top: 10, bottom: 10, left: 14, right: 10, borderWidth: 1.5 },
+  bigFrameInner: { position: 'absolute', top: 16, bottom: 16, left: 20, right: 16, borderWidth: 0.75, opacity: 0.7 },
+  // A darker strip at the left edge reads as the book's spine hinge.
+  bigSpine: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 8, backgroundColor: 'rgba(0, 0, 0, 0.2)' },
   card: {},
   row: { flexDirection: 'row', alignItems: 'center' },
   iconBox: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
