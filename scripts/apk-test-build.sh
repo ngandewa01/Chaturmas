@@ -27,15 +27,18 @@ build() {
   vcode=$(node -p "require('./app.json').expo.android.versionCode ?? 1")
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-  echo "Building $version (versionCode $vcode) from $short"
+  echo "Building $version (versionCode $vcode) from $short for ${ARCHS:-arm64-v8a}"
   CI=1 npx expo prebuild --platform android --clean --no-install
   git checkout -- package.json # prebuild rewrites the run scripts; keep the committed ones
   [ -z "$(git status --porcelain)" ] || die "prebuild changed tracked files; inspect git status"
   echo "sdk.dir=$ANDROID_HOME" > android/local.properties
   # GRADLE_ARGS: extra Gradle options, e.g. "-I $ROOT/scripts/gradle-central-mirror.gradle" (an absolute
   # path: Gradle runs inside android/) when Maven Central rate-limits downloads.
+  # ARCHS: CPU architectures to compile. Test builds default to arm64-v8a (every current phone), which
+  # roughly halves the native compile time. Use ARCHS=arm64-v8a,armeabi-v7a for the full set
+  # (32-bit phones, and the Play Console upload).
   # shellcheck disable=SC2086
-  (cd android && NODE_ENV=production ./gradlew assembleRelease --no-daemon ${GRADLE_ARGS:-})
+  (cd android && NODE_ENV=production ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="${ARCHS:-arm64-v8a}" ${GRADLE_ARGS:-})
 
   local apk="$OUT_DIR/sampurn-chaturmas-$version-$short.apk"
   mkdir -p "$OUT_DIR"

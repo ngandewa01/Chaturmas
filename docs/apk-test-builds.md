@@ -30,7 +30,12 @@ generated from it. Its history only moves forward: builds are added and never re
    scripts/apk-test-build.sh build
    # where Maven Central rate-limits downloads:
    GRADLE_ARGS="-I $PWD/scripts/gradle-central-mirror.gradle" scripts/apk-test-build.sh build
+   # 32-bit phones too (not needed for testing; use for the Play Console upload):
+   ARCHS=arm64-v8a,armeabi-v7a scripts/apk-test-build.sh build
    ```
+
+   Test builds compile **arm64-v8a only** by default (every current phone), which roughly halves the
+   native compile time. The APK will not install on old 32-bit-only phones.
 
    This generates `android/` with Expo prebuild (it is not committed), runs
    `./gradlew assembleRelease`, then writes to `dist/apk/` (ignored by git):
@@ -57,7 +62,7 @@ generated from it. Its history only moves forward: builds are added and never re
 
 `.github/workflows/android-test-build.yml` runs on every push to `claude/**` and `main`, and can be
 started by hand from the Actions tab (Run workflow). It runs the type check, lint and tests, then
-builds the same debug-signed test APK with `scripts/apk-test-build.sh build`. The APK and its
+builds the same debug-signed test APK (arm64-v8a only; a manual run builds both architectures) with `scripts/apk-test-build.sh build`. The APK and its
 manifest (version, commit, size, SHA-256) are in the run's **Artifacts** section for 30 days, and the
 manifest is also shown in the run summary. The workflow does not publish to `apk-builds`; use
 `publish` for that.
