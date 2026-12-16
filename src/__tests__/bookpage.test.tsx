@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { BookPage, PageTurnView, shouldCommit, turnProgress, toDevanagari, usePageTurn } from '@/components/BookPage';
-import { foldPose, foldReach, foldShadow } from '@/components/PageCurl';
+import { ROLL_R, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { paperThemes } from '@/theme/tokens';
 
@@ -138,18 +138,18 @@ describe('page fold geometry', () => {
   const H = 500;
 
   it('starts flat at the bottom-right corner and ends as a vertical line on the left edge', () => {
-    const start = foldPose(0, W, H);
+    const start = foldPose(0, W, H, 1);
     expect(start.mx).toBeCloseTo(W);
     expect(start.my).toBeCloseTo(H);
     expect(start.len).toBeCloseTo(0);
-    const end = foldPose(1, W, H);
+    const end = foldPose(1, W, H, 1);
     expect(end.mx).toBeCloseTo(0); // fold on the left edge
     expect(end.phi).toBeCloseTo(0); // vertical fold
   });
 
   it('folds along the perpendicular bisector of the corner and where it was pulled', () => {
     const p = 0.4;
-    const f = foldPose(p, W, H);
+    const f = foldPose(p, W, H, 1);
     // The pulled corner F is the reflection of C=(W,H) across the fold; so M is their midpoint
     // and the normal points from F to C.
     const nx = Math.cos(f.phi);
@@ -159,6 +159,21 @@ describe('page fold geometry', () => {
     expect(f.len).toBeGreaterThan(0);
     expect(nx * (W - fx) + ny * (H - (f.my * 2 - H))).toBeCloseTo(f.len); // (C-F) is along the normal
     expect(ny).toBeGreaterThan(0); // the corner rises, so the fold leans
+  });
+
+  it('lifts from the top corner as a mirror image of the bottom', () => {
+    const bottom = foldPose(0.4, W, H, 1);
+    const top = foldPose(0.4, W, H, -1);
+    expect(top.mx).toBeCloseTo(bottom.mx);
+    expect(top.my).toBeCloseTo(H - bottom.my);
+    expect(top.phi).toBeCloseTo(-bottom.phi);
+    expect(foldPose(0, W, H, -1).my).toBeCloseTo(0); // starts at the top-right corner
+  });
+
+  it('grows the roll from nothing so a small lift does not jump', () => {
+    expect(foldPose(0, W, H, 1).u0).toBeCloseTo(0);
+    expect(foldPose(0.01, W, H, 1).u0).toBeGreaterThan(-5);
+    expect(foldPose(0.5, W, H, 1).u0).toBeCloseTo(-(Math.PI * ROLL_R) / 2); // full roll
   });
 
   it('fades the shadow in and out and reaches every corner', () => {

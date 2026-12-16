@@ -115,6 +115,8 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [size, setSize] = useState<PageSize>({ w: screenW, h: screenH }); // corrected on layout
   const p = useSharedValue(0); // how far the leaf has turned: 0 flat, 1 off the left edge
+  const corner = useSharedValue(1); // the corner being lifted: 1 bottom, -1 top
+  const height = useSharedValue(1);
   const dir = useSharedValue(0); // 1 forward, -1 back, PENDING direction not yet known, 0 no drag
   const width = useSharedValue(1);
   const busy = useSharedValue(false); // a settle animation is running
@@ -233,6 +235,8 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
           return;
         }
         dir.set(d);
+        // Lift from the corner nearest to where the finger came down.
+        corner.set(e.y - e.translationY < height.get() / 2 ? -1 : 1);
         p.set(d === 1 ? 0 : 1);
         scheduleOnRN(beginDrag, d);
       }
@@ -261,7 +265,7 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
     },
   });
 
-  return { page, base, leaf, p, size, setSize, next, prev, jumpTo, pan, width };
+  return { page, base, leaf, p, corner, height, size, setSize, next, prev, jumpTo, pan, width };
 }
 
 /**
@@ -281,7 +285,7 @@ export function PageTurnView({
   paper: string;
   renderPage: (index: number, minHeight?: number) => React.ReactNode;
 }) {
-  const { width, base, leaf, size, setSize, p } = turn;
+  const { width, height, base, leaf, size, setSize, p, corner } = turn;
   const flat = useSharedValue(0);
   const shown = leaf === null ? [base] : [base, leaf].sort((a, b) => a - b);
   return (
@@ -291,6 +295,7 @@ export function PageTurnView({
         onLayout={(e) => {
           const { width: w, height: h } = e.nativeEvent.layout;
           width.set(w);
+          height.set(h);
           setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
         }}
       >
@@ -300,6 +305,7 @@ export function PageTurnView({
             <View key={index} pointerEvents={turning ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, turning && styles.turningLeaf]}>
               <PageFold
                 p={turning ? p : flat}
+                corner={corner}
                 size={size}
                 paper={paper}
                 page={renderPage(index)}
