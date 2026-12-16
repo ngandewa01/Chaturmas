@@ -73,14 +73,82 @@ Compare with the SHA-256 in the branch's README.
 
 ## Device test checklist
 
-Ask testers to report the phone model and Android version, then for each item: works, or what happened.
+For testers of a **test build** (placeholder content, debug-signed). Please report the phone model,
+Android version, build version (from the file name) and, for each item, "works" or what happened.
+A screen recording of any problem helps most.
 
-- Book layout: drag a page left to turn forward, right to turn back
-- A short drag that is let go settles back; a quick sideways flick turns the page
-- Scrolling a long page up and down never turns the page
-- Drags that start at the very left or right edge of the screen (Android's Back gesture zone)
-- Arrows: first page (back is greyed out), last page (forward is greyed out), rapid taps
-- Scroll layout (Aa → स्क्रोल): scrolling, header page number, arrows, switching back to पुस्तक
-- Original pages: zoom in, pan the scan, zoom out, then page turning works again
-- Settings → Accessibility → Remove animations: arrows switch pages instantly
-- TalkBack: every control is announced and the arrows turn pages
+Setup: install the APK, open **Library → वाचन सुरू करा** (or पुढे वाचा). Pages 1 to 3 hold a short placeholder
+text. To test long-page scrolling you need more text than a screen; if the placeholder is short,
+say so and skip those items.
+
+### A. Reader gestures (book layout, पुस्तक)
+
+- [ ] Drag a page left: it turns forward with the page edge under your finger
+- [ ] Drag a page right: it turns back to the previous page
+- [ ] A short drag, then let go: the page settles back and does not turn
+- [ ] A quick sideways flick turns the page, even if short
+- [ ] Scroll a long page up and down: it never turns the page by accident
+- [ ] Diagonal drags: mostly vertical scrolls, mostly sideways turns (note any that surprise you)
+- [ ] First page: dragging right does nothing; the back arrow is greyed out
+- [ ] Last page: dragging left does nothing; the forward arrow is greyed out
+- [ ] Arrows turn pages; tapping an arrow quickly several times never skips past the ends
+- [ ] Tapping the page text does not turn it
+- [ ] Android gesture navigation: a drag that starts at the very left or right screen edge may be taken by
+      the system Back gesture. Note what happens
+
+### B. Settings sheet (Aa)
+
+Open it with **Aa** and check that each way of closing works, from a fresh open each time:
+
+- [ ] **✕** (top right of the sheet) closes it
+- [ ] Tapping the dimmed page outside the sheet closes it
+- [ ] Tapping **Aa** again closes it
+- [ ] The phone's **Back** button or gesture closes the sheet and stays in the reader
+      (a second Back leaves the reader)
+- [ ] Opening and closing the sheet never moves the page: same page number, same place on the page
+- [ ] While it is open, text size and line spacing (आधुनिक मजकूर), page colour and
+      पुस्तक/स्क्रोल all respond
+- [ ] The sheet fits on screen, and scrolls if the phone is small
+
+### C. Scroll layout and the toolbar that follows your scrolling (स्क्रोल)
+
+- [ ] Aa → **स्क्रोल**: pages appear one below another, on the same page you were reading
+- [ ] Scroll down: the large header scrolls away with the page and a slim bar
+      (title and page, Aa, bookmark, back) slides in
+- [ ] Keep scrolling down: the slim bar tucks away and the text fills the screen
+- [ ] Scroll up a little: the slim bar comes back; tiny wiggles do not bring it back
+- [ ] The text never jumps or shifts while the toolbar moves
+- [ ] Slim bar: title and page number are readable, and the page number changes as you pass a page
+- [ ] Slim bar: Aa opens the settings sheet, the bookmark button saves a bookmark, back leaves the reader
+- [ ] Arrows move one page; the page top is not hidden under the slim bar
+- [ ] Switching back to **पुस्तक** keeps you on the same page, and the full header is back
+
+### D. Accessibility
+
+- [ ] **TalkBack on**: every control is announced with a name (back, Aa/settings, bookmark, previous
+      page, next page, ✕, layout and colour options)
+- [ ] TalkBack: on page 1 "मागील पान" is announced as unavailable; on the last page "पुढील पान" is
+- [ ] TalkBack: only the visible toolbar is read (not both the large header and the slim bar)
+- [ ] TalkBack: with the settings sheet open, the page behind it is not read
+- [ ] Touch targets: icon buttons are easy to hit with a thumb (48 dp)
+- [ ] **Text scaling**: Settings → Display → Font size at the largest setting. Header, slim bar, sheet
+      and footer still fit, with nothing cut off or overlapping
+- [ ] **Reduce Motion** (Settings → Accessibility → Remove animations): arrows switch pages instantly;
+      dragging a page still follows your finger; the toolbar still works
+- [ ] Dark mode: header, slim bar and sheet are readable
+
+### E. Compared with a reference reading app
+
+The product owner supplied a screen recording of a Kindle-style reader as the model for how reading
+should feel. Our build does **not** match it in the points below. They are not defects in this test
+build; they are candidates for a later milestone, and feedback on which matter most is welcome.
+
+| Reference app | This test build |
+|---|---|
+| Page curls from the corner and the back of the page shows through, text mirrored | Page turns like a leaf hinged at the spine; the back is never shown |
+| Aa opens a bottom sheet with a grab handle and tabs: Font, Layout, Themes, More | Aa opens a sheet at the top with all options in one list |
+| Font choices, a font-size slider, margins, alignment, a brightness slider | Text size and line spacing buttons, three paper colours, layout switch |
+| "Continuous Scrolling" is a switch in Layout; page turn is off while it is on | Layout choice is a पुस्तक / स्क्रोल control |
+| Toolbar has contents, search and bookmark; a scrubber and page number sit at the bottom | Back, Aa and bookmark; arrows and a progress bar at the bottom |
+
+Tell us which of these you would want first.

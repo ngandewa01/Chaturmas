@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
-import { BookPage, PageTurnView, edgeAngle, shouldCommit, toDevanagari, usePageTurn } from '@/components/BookPage';
+import { BookPage, PageTurnView, shouldCommit, turnProgress, toDevanagari, usePageTurn } from '@/components/BookPage';
+import { foldPose, foldReach, foldShadow } from '@/components/PageCurl';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { paperThemes } from '@/theme/tokens';
 
@@ -17,7 +18,7 @@ function Harness() {
       <Text testID="page">{String(turn.page)}</Text>
       <Text testID="next" onPress={turn.next}>next</Text>
       <Text testID="prev" onPress={turn.prev}>prev</Text>
-      <PageTurnView turn={turn} renderPage={(i) => <Text>{`leaf ${i}`}</Text>} />
+      <PageTurnView turn={turn} paper="#fff" renderPage={(i) => <Text>{`leaf ${i}`}</Text>} />
     </>
   );
 }
@@ -75,7 +76,7 @@ function StubHarness() {
     <>
       <Text testID="next" onPress={turn.next}>next</Text>
       <Text testID="prev" onPress={turn.prev}>prev</Text>
-      <PageTurnView turn={turn} renderPage={(i) => <PageStub index={i} />} />
+      <PageTurnView turn={turn} paper="#fff" renderPage={(i) => <PageStub index={i} />} />
     </>
   );
 }
@@ -104,27 +105,66 @@ describe('page identity while turning', () => {
 });
 
 describe('finger tracking', () => {
-  it('keeps the fore-edge under the finger', () => {
-    expect(edgeAngle(300, 300)).toBeCloseTo(0); // edge at the right: page flat
-    expect(edgeAngle(150, 300)).toBeCloseTo(-60); // halfway across: cos(60°) = 0.5
-    expect(edgeAngle(0, 300)).toBeCloseTo(-90); // edge at the spine: edge-on
-    expect(edgeAngle(-40, 300)).toBeCloseTo(-90); // clamped past the spine
-    expect(edgeAngle(360, 300)).toBeCloseTo(0); // clamped past the right edge
+  it('maps a drag to how far the page has turned', () => {
+    // Forward: starts flat, the finger moves left; 0.85 of the width carries it all the way.
+    expect(turnProgress(1, 0, 300)).toBeCloseTo(0);
+    expect(turnProgress(1, -127.5, 300)).toBeCloseTo(0.5);
+    expect(turnProgress(1, -255, 300)).toBeCloseTo(1);
+    expect(turnProgress(1, -400, 300)).toBe(1); // clamped
+    expect(turnProgress(1, 40, 300)).toBe(0); // dragging the wrong way does nothing
+    // Back: the page waits off the left edge (1) and follows the finger right.
+    expect(turnProgress(-1, 0, 300)).toBeCloseTo(1);
+    expect(turnProgress(-1, 127.5, 300)).toBeCloseTo(0.5);
+    expect(turnProgress(-1, 400, 300)).toBe(0);
   });
 
-  it('completes a forward turn past halfway or on a left flick, and settles back otherwise', () => {
-    expect(shouldCommit(1, -70, 0)).toBe(true); // edge past the middle
-    expect(shouldCommit(1, -50, 0)).toBe(false); // edge not yet at the middle
-    expect(shouldCommit(1, -20, 0)).toBe(false);
-    expect(shouldCommit(1, -20, -800)).toBe(true); // quick flick left
-    expect(shouldCommit(1, -70, 800)).toBe(false); // flicked back to the right
+  it('completes a forward turn past 40% or on a left flick, and settles back otherwise', () => {
+    expect(shouldCommit(1, 0.5, 0)).toBe(true);
+    expect(shouldCommit(1, 0.3, 0)).toBe(false);
+    expect(shouldCommit(1, 0.1, -800)).toBe(true); // quick flick left
+    expect(shouldCommit(1, 0.5, 800)).toBe(false); // flicked back to the right
   });
 
-  it('completes a backward turn past halfway or on a right flick', () => {
-    expect(shouldCommit(-1, -20, 0)).toBe(true);
-    expect(shouldCommit(-1, -70, 0)).toBe(false);
-    expect(shouldCommit(-1, -50, 0)).toBe(true);
-    expect(shouldCommit(-1, -70, 800)).toBe(true);
-    expect(shouldCommit(-1, -20, -800)).toBe(false);
+  it('completes a backward turn past 40% or on a right flick', () => {
+    expect(shouldCommit(-1, 0.5, 0)).toBe(true);
+    expect(shouldCommit(-1, 0.8, 0)).toBe(false);
+    expect(shouldCommit(-1, 0.9, 800)).toBe(true);
+    expect(shouldCommit(-1, 0.3, -800)).toBe(false);
+  });
+});
+
+describe('page fold geometry', () => {
+  const W = 300;
+  const H = 500;
+
+  it('starts flat at the bottom-right corner and ends as a vertical line on the left edge', () => {
+    const start = foldPose(0, W, H);
+    expect(start.mx).toBeCloseTo(W);
+    expect(start.my).toBeCloseTo(H);
+    expect(start.len).toBeCloseTo(0);
+    const end = foldPose(1, W, H);
+    expect(end.mx).toBeCloseTo(0); // fold on the left edge
+    expect(end.phi).toBeCloseTo(0); // vertical fold
+  });
+
+  it('folds along the perpendicular bisector of the corner and where it was pulled', () => {
+    const p = 0.4;
+    const f = foldPose(p, W, H);
+    // The pulled corner F is the reflection of C=(W,H) across the fold; so M is their midpoint
+    // and the normal points from F to C.
+    const nx = Math.cos(f.phi);
+    const ny = Math.sin(f.phi);
+    const fx = W - 2 * W * p;
+    expect(f.mx).toBeCloseTo((W + fx) / 2);
+    expect(f.len).toBeGreaterThan(0);
+    expect(nx * (W - fx) + ny * (H - (f.my * 2 - H))).toBeCloseTo(f.len); // (C-F) is along the normal
+    expect(ny).toBeGreaterThan(0); // the corner rises, so the fold leans
+  });
+
+  it('fades the shadow in and out and reaches every corner', () => {
+    expect(foldShadow(0)).toBe(0);
+    expect(foldShadow(0.5)).toBe(1);
+    expect(foldShadow(1)).toBe(0);
+    expect(foldReach(W, H)).toBeGreaterThanOrEqual(Math.hypot(W, H));
   });
 });

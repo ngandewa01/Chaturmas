@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Easing, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { AppText } from './AppText';
+import { PageFold, type PageSize } from './PageCurl';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { haptic } from '@/motion/haptics';
@@ -14,9 +15,11 @@ const DEVANAGARI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७
 export const toDevanagari = (n: number) => String(n).replace(/\d/g, (d) => DEVANAGARI_DIGITS[Number(d)]);
 
 const EDGE = 8; // room for the stacked page edges on the fore-edge and bottom
-const TURN_MS = 460;
+const TURN_MS = 520;
 const PENDING = 2;
-// The leaf moves across the screen, so it uses ease-in-out rather than the UI ease-out.
+/** Finger travel, as a fraction of the page width, that carries a turn from start to finish. */
+const TRAVEL = 0.85;
+// The page moves across the screen, so it uses ease-in-out rather than the UI ease-out.
 const turnEasing = Easing.bezier(0.77, 0, 0.175, 1);
 
 /**
@@ -75,23 +78,27 @@ export function BookPage({
   );
 }
 
-/** Fore-edge under the finger: the leaf's angle (degrees, 0 flat to -90 edge-on) whose edge sits at x = edgeX. */
-export function edgeAngle(edgeX: number, width: number) {
+/**
+ * How far a drag has carried the turn, 0 to 1. A forward drag starts at 0 and moves left; a drag
+ * back starts at 1 (the page waiting off the left edge) and moves right.
+ */
+export function turnProgress(dir: 1 | -1, translationX: number, width: number) {
   'worklet';
-  const ratio = Math.min(1, Math.max(0, edgeX / Math.max(1, width)));
-  return -(Math.acos(ratio) * 180) / Math.PI;
+  const travel = Math.max(1, width * TRAVEL);
+  const p = dir === 1 ? -translationX / travel : 1 - translationX / travel;
+  return Math.min(1, Math.max(0, p));
 }
 
 /**
- * Whether a released drag completes the turn: the fore-edge has crossed the middle of the page
- * (cos 60° = 0.5, so -60°), or the finger flicked in the turning direction.
+ * Whether a released drag completes the turn: the page has been carried far enough (40% of the way),
+ * or the finger flicked in the turning direction.
  */
-export function shouldCommit(dir: 1 | -1, angle: number, velocityX: number) {
+export function shouldCommit(dir: 1 | -1, p: number, velocityX: number) {
   'worklet';
   const FLICK = 500; // px/s
-  const HALFWAY = -60;
-  if (dir === 1) return velocityX < -FLICK || (angle < HALFWAY && velocityX < FLICK);
-  return velocityX > FLICK || (angle > HALFWAY && velocityX > -FLICK);
+  const FAR = 0.4;
+  if (dir === 1) return velocityX < -FLICK || (p > FAR && velocityX < FLICK);
+  return velocityX > FLICK || (p < 1 - FAR && velocityX > -FLICK);
 }
 
 /**
@@ -105,7 +112,9 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
   const [page, setPage] = useState(0); // the page being read
   const [base, setBase] = useState(0); // the page drawn underneath the moving leaf
   const [leaf, setLeaf] = useState<number | null>(null);
-  const angle = useSharedValue(0);
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  const [size, setSize] = useState<PageSize>({ w: screenW, h: screenH }); // corrected on layout
+  const p = useSharedValue(0); // how far the leaf has turned: 0 flat, 1 off the left edge
   const dir = useSharedValue(0); // 1 forward, -1 back, PENDING direction not yet known, 0 no drag
   const width = useSharedValue(1);
   const busy = useSharedValue(false); // a settle animation is running
@@ -155,19 +164,19 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
       if (to > from) {
         setLeaf(from);
         setBase(to);
-        angle.set(0);
-        angle.set(withTiming(-90, { duration: TURN_MS, easing: turnEasing }));
+        p.set(0);
+        p.set(withTiming(1, { duration: TURN_MS, easing: turnEasing }));
       } else {
         setLeaf(to);
-        angle.set(-90);
-        angle.set(withTiming(0, { duration: TURN_MS, easing: turnEasing }));
+        p.set(1);
+        p.set(withTiming(0, { duration: TURN_MS, easing: turnEasing }));
       }
       timer.current = setTimeout(() => {
         timer.current = null;
         land(to);
       }, TURN_MS);
     },
-    [count, reduced, angle, busy, land],
+    [count, reduced, p, busy, land],
   );
 
   // Switching from the scroll layout: open at that page without a turn.
@@ -224,12 +233,12 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
           return;
         }
         dir.set(d);
+        p.set(d === 1 ? 0 : 1);
         scheduleOnRN(beginDrag, d);
       }
       if (d === 0) return;
       const w = width.get();
-      // Forward: the edge starts at the right and follows the finger left. Back: it starts at the spine.
-      angle.set(edgeAngle(d === 1 ? w + e.translationX : e.translationX, w));
+      p.set(turnProgress(d === 1 ? 1 : -1, e.translationX, w));
     },
     onDeactivate: (e) => {
       'worklet';
@@ -240,11 +249,11 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
       }
       dir.set(0);
       busy.set(true);
-      const commit = e.canceled ? false : shouldCommit(d === 1 ? 1 : -1, angle.get(), e.velocityX);
-      const to = d === 1 ? (commit ? -90 : 0) : commit ? 0 : -90;
-      // Hand the finger's speed to the settle so drag and animation have no seam (deg/s, approximate).
-      const velocity = (e.velocityX / Math.max(1, width.get())) * 90;
-      angle.set(
+      const commit = e.canceled ? false : shouldCommit(d === 1 ? 1 : -1, p.get(), e.velocityX);
+      const to = d === 1 ? (commit ? 1 : 0) : commit ? 0 : 1;
+      // Hand the finger's speed to the settle so drag and animation have no seam (progress per second).
+      const velocity = -e.velocityX / Math.max(1, width.get() * TRAVEL);
+      p.set(
         withSpring(to, { velocity, damping: 28, stiffness: 260, mass: 1, overshootClamping: true }, () => {
           scheduleOnRN(endDrag, d, commit);
         }),
@@ -252,38 +261,53 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
     },
   });
 
-  const leafStyle = useAnimatedStyle(() => ({
-    transform: [{ perspective: 2400 }, { rotateY: `${angle.get()}deg` }],
-  }));
-  // The turning leaf darkens as it tilts away from the light.
-  const shadeStyle = useAnimatedStyle(() => ({ opacity: interpolate(angle.get(), [-90, 0], [0.35, 0]) }));
-
-  return { page, base, leaf, leafStyle, shadeStyle, next, prev, jumpTo, pan, width };
+  return { page, base, leaf, p, size, setSize, next, prev, jumpTo, pan, width };
 }
 
 /**
- * Draws the resting page and, while turning, the moving leaf. The leaf follows a horizontal drag.
- * Each page keeps its own view (keyed by page number, in page order, stacked with zIndex), so the
- * page being lifted keeps its scroll position and a newly shown page opens at the top.
+ * Draws the resting page and, while turning, the page folding over. The fold follows a horizontal
+ * drag. Each page keeps its own view (keyed by page number, in page order, stacked with zIndex), so
+ * the page being lifted keeps its scroll position and a newly shown page opens at the top.
+ * `renderPage(index, minHeight)` draws a page; with `minHeight` it must be a static, non-scrolling copy
+ * (used for the underside, which is only looked at).
  */
-export function PageTurnView({ turn, renderPage }: { turn: ReturnType<typeof usePageTurn>; renderPage: (index: number) => React.ReactNode }) {
-  const { width, base, leaf } = turn;
+export function PageTurnView({
+  turn,
+  paper,
+  renderPage,
+}: {
+  turn: ReturnType<typeof usePageTurn>;
+  /** Colour of the page's underside. */
+  paper: string;
+  renderPage: (index: number, minHeight?: number) => React.ReactNode;
+}) {
+  const { width, base, leaf, size, setSize, p } = turn;
+  const flat = useSharedValue(0);
   const shown = leaf === null ? [base] : [base, leaf].sort((a, b) => a - b);
   return (
     <GestureDetector gesture={turn.pan}>
-      <View style={styles.turnArea} onLayout={(e) => width.set(e.nativeEvent.layout.width - EDGE)}>
-        {shown.map((index) =>
-          index === leaf ? (
-            <Animated.View key={index} pointerEvents="none" style={[StyleSheet.absoluteFill, styles.turningLeaf, turn.leafStyle]}>
-              {renderPage(index)}
-              <Animated.View style={[StyleSheet.absoluteFill, styles.turnShade, turn.shadeStyle]} />
-            </Animated.View>
-          ) : (
-            <Animated.View key={index} style={StyleSheet.absoluteFill}>
-              {renderPage(index)}
-            </Animated.View>
-          ),
-        )}
+      <View
+        style={styles.turnArea}
+        onLayout={(e) => {
+          const { width: w, height: h } = e.nativeEvent.layout;
+          width.set(w);
+          setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
+        }}
+      >
+        {shown.map((index) => {
+          const turning = index === leaf;
+          return (
+            <View key={index} pointerEvents={turning ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, turning && styles.turningLeaf]}>
+              <PageFold
+                p={turning ? p : flat}
+                size={size}
+                paper={paper}
+                page={renderPage(index)}
+                back={turning ? renderPage(index, size.h) : undefined}
+              />
+            </View>
+          );
+        })}
       </View>
     </GestureDetector>
   );
@@ -296,7 +320,6 @@ const styles = StyleSheet.create({
   leaf: { marginRight: EDGE, marginBottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   spine: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 },
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
-  turnArea: { flex: 1 },
-  turningLeaf: { transformOrigin: 'left center', zIndex: 1 },
-  turnShade: { backgroundColor: '#000', right: EDGE, bottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
+  turnArea: { flex: 1, overflow: 'hidden' },
+  turningLeaf: { zIndex: 1 },
 });
