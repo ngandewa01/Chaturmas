@@ -19,15 +19,17 @@ export default function LibraryScreen() {
         <Reveal index={0}>
           <SectionHeader title="माझे कपाट" />
           <Bookshelf
+            title="चातुर्मास"
             books={LIBRARY_ENTRIES.map((b) => ({
               id: b.id,
               title: b.title,
-              spineLabel: 'चातुर्मास',
               progress: b.progress,
-              spine: 'royal' as const,
+              tone: 'royal' as const,
               onOpen: () => router.push('/reader/modern'),
             }))}
+            emptySlots={2}
           />
+          <Bookshelf title="इतर ग्रंथ" books={[]} emptySlots={3} />
         </Reveal>
 
         <Reveal index={2}>
