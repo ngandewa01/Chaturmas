@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
@@ -60,6 +60,46 @@ describe('page turn', () => {
     expect(q.getByText('संपूर्ण चातुर्मास')).toBeTruthy();
     expect(q.getByLabelText('पान 12')).toBeTruthy();
     expect(q.getByText('— १२ —')).toBeTruthy();
+  });
+});
+
+/** Stands in for a page's scroll position: 'top' until tapped, then 'scrolled'. */
+function PageStub({ index }: { index: number }) {
+  const [scrolled, setScrolled] = useState(false);
+  return <Text testID={`stub${index}`} onPress={() => setScrolled(true)}>{`${index}:${scrolled ? 'scrolled' : 'top'}`}</Text>;
+}
+
+function StubHarness() {
+  const turn = usePageTurn(3);
+  return (
+    <>
+      <Text testID="next" onPress={turn.next}>next</Text>
+      <Text testID="prev" onPress={turn.prev}>prev</Text>
+      <PageTurnView turn={turn} renderPage={(i) => <PageStub index={i} />} />
+    </>
+  );
+}
+
+describe('page identity while turning', () => {
+  it('keeps the lifted page where it was and opens the next page at the top', async () => {
+    jest.useFakeTimers();
+    const q = await render(
+      <GestureHandlerRootView>
+        <ThemeProvider initial="light"><StubHarness /></ThemeProvider>
+      </GestureHandlerRootView>,
+    );
+    await fireEvent.press(q.getByTestId('stub0'));
+    expect(q.getByText('0:scrolled')).toBeTruthy();
+    await fireEvent.press(q.getByTestId('next'));
+    // Mid-turn: the leaf is still page 0 as the reader left it, page 1 underneath starts at the top.
+    expect(q.getByText('0:scrolled')).toBeTruthy();
+    expect(q.getByText('1:top')).toBeTruthy();
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    expect(q.getByText('1:top')).toBeTruthy();
+    expect(q.queryByTestId('stub0')).toBeNull();
+    jest.useRealTimers();
   });
 });
 

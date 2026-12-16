@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '@/components/AppText';
@@ -10,12 +11,15 @@ import { PressableScale } from '@/components/PressableScale';
 import { CrossFade } from '@/components/Motion';
 import { SegmentedControl } from '@/components/Segmented';
 import { BookPage, PageTurnView, usePageTurn } from '@/components/BookPage';
+import { PageScrollView, usePageScroll } from '@/components/PageScroll';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { Paper, PaperKey, paperThemes, readerSettings } from '@/theme/tokens';
 import { useBookmarks } from '@/state/BookmarksProvider';
 import { PLACEHOLDER_NOTE } from '@/content/placeholders';
 
 export type ReaderMode = 'original' | 'modern';
+/** Book: one page at a time, turned by dragging. Scroll: pages one below another. */
+export type PageLayout = 'book' | 'scroll';
 
 const BOOK_TITLE = 'संपूर्ण चातुर्मास';
 const PAGE_COUNT = 3; // placeholder pages until licensed scans and text exist (M4)
@@ -29,20 +33,36 @@ export default function ReaderScreen() {
   const { isBookmarked, toggle } = useBookmarks();
   const [zoomIndex, setZoomIndex] = useState(0);
   const zoom = ZOOM_STEPS[zoomIndex];
+  const [layout, setLayout] = useState<PageLayout>('book');
   // When a scan is zoomed in, horizontal drags pan the scan instead of turning the page.
-  const turn = usePageTurn(PAGE_COUNT, { swipeEnabled: mode === 'modern' || zoom === 1 });
+  const turn = usePageTurn(PAGE_COUNT, { swipeEnabled: layout === 'book' && (mode === 'modern' || zoom === 1) });
+  const scroll = usePageScroll(PAGE_COUNT);
   const [paperKey, setPaperKey] = useState<PaperKey>(themeMode === 'dark' ? 'night' : 'cream');
   const [fontSize, setFontSize] = useState<number>(readerSettings.defaultFontSize);
   const [lineSpacing, setLineSpacing] = useState<number>(readerSettings.defaultLineSpacing);
   const [showSettings, setShowSettings] = useState(false);
   const paper = paperThemes[paperKey];
-  const page = turn.page;
+  const page = layout === 'book' ? turn.page : scroll.page;
+  const isBook = layout === 'book';
+
+  // Switching layouts keeps the reader on the same page.
+  const changeLayout = (next: PageLayout) => {
+    if (next === layout) return;
+    if (next === 'scroll') scroll.start(turn.page);
+    else turn.jumpTo(scroll.page);
+    setLayout(next);
+  };
   const bookmarkId = `${mode}:page-${page + 1}`;
   const title = mode === 'original' ? 'मूळ पाने' : 'आधुनिक मजकूर';
 
-  const renderPage = (index: number) => (
-    <BookPage paper={paper} runningHead={BOOK_TITLE} pageNumber={index + 1}>
-      {mode === 'original' ? <ScanPage index={index} paper={paper} zoom={zoom} /> : <TextPage index={index} paper={paper} fontSize={fontSize} lineSpacing={lineSpacing} />}
+  // In the book layout a page is one screen and scrolls inside; in the scroll layout it grows with its text.
+  const renderPage = (index: number, minHeight?: number) => (
+    <BookPage paper={paper} runningHead={BOOK_TITLE} pageNumber={index + 1} minHeight={minHeight}>
+      {mode === 'original' ? (
+        <ScanPage index={index} paper={paper} zoom={zoom} contained={minHeight === undefined} />
+      ) : (
+        <TextPage index={index} paper={paper} fontSize={fontSize} lineSpacing={lineSpacing} contained={minHeight === undefined} />
+      )}
     </BookPage>
   );
 
@@ -81,6 +101,8 @@ export default function ReaderScreen() {
       {showSettings ? (
         <SettingsPanel
           mode={mode}
+          layout={layout}
+          onLayout={changeLayout}
           paperKey={paperKey}
           onPaper={setPaperKey}
           fontSize={fontSize}
@@ -99,28 +121,43 @@ export default function ReaderScreen() {
       ) : null}
 
       <View style={{ flex: 1, paddingHorizontal: space.md, paddingBottom: space.xs }}>
-        <CrossFade keyValue={mode}>
-          <PageTurnView turn={turn} renderPage={renderPage} />
+        <CrossFade keyValue={`${mode}-${layout}`}>
+          {isBook ? <PageTurnView turn={turn} renderPage={renderPage} /> : <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} />}
         </CrossFade>
       </View>
 
       <View style={[styles.footer, { paddingHorizontal: space.md, paddingBottom: space.xs }]}>
-        <IconButton icon="chevron-back" label="मागील पान" onPress={turn.prev} testID="prev-page" />
+        <IconButton icon="chevron-back" label="मागील पान" onPress={isBook ? turn.prev : scroll.prev} testID="prev-page" />
         <View style={{ flex: 1, paddingHorizontal: space.sm }}>
           <ReadingProgress value={(page + 1) / PAGE_COUNT} label="वाचन प्रगती" compact />
         </View>
-        <IconButton icon="chevron-forward" label="पुढील पान" onPress={turn.next} testID="next-page" />
+        <IconButton icon="chevron-forward" label="पुढील पान" onPress={isBook ? turn.next : scroll.next} testID="next-page" />
       </View>
     </ScreenContainer>
   );
 }
 
 /** Modern mode page: a small ornament, then justified serif Marathi text. No book text yet. */
-function TextPage({ index, paper, fontSize, lineSpacing }: { index: number; paper: Paper; fontSize: number; lineSpacing: number }) {
+function TextPage({
+  index,
+  paper,
+  fontSize,
+  lineSpacing,
+  contained,
+}: {
+  index: number;
+  paper: Paper;
+  fontSize: number;
+  lineSpacing: number;
+  contained: boolean;
+}) {
   const { space, colors } = useAppTheme();
   const lineHeight = useMemo(() => Math.round(fontSize * lineSpacing), [fontSize, lineSpacing]);
+  // A page held to one screen scrolls inside. Gesture handler's ScrollView lets a vertical drag
+  // scroll the text while a horizontal one turns the page.
+  const Body = contained ? GestureScrollView : View;
   return (
-    <ScrollView showsVerticalScrollIndicator={false} accessibilityLabel={`आधुनिक मजकूर, पान ${index + 1}`}>
+    <Body {...(contained ? { showsVerticalScrollIndicator: false } : null)} accessibilityLabel={`आधुनिक मजकूर, पान ${index + 1}`}>
       {index === 0 ? (
         <View style={[styles.ornament, { marginBottom: space.md }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
@@ -132,34 +169,40 @@ function TextPage({ index, paper, fontSize, lineSpacing }: { index: number; pape
         {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
       </AppText>
       <AppText variant="caption" style={{ color: paper.muted, marginTop: space.md }}>{PLACEHOLDER_NOTE}</AppText>
-    </ScrollView>
+    </Body>
   );
 }
 
 /** Original mode page: where the scanned page will sit. Zoom enlarges it and lets it pan. No scans yet. */
-function ScanPage({ index, paper, zoom }: { index: number; paper: Paper; zoom: number }) {
+function ScanPage({ index, paper, zoom, contained }: { index: number; paper: Paper; zoom: number; contained: boolean }) {
   const { space, iconSize } = useAppTheme();
   const { width } = useWindowDimensions();
   const innerWidth = width - space.md * 2 - space.xl - space.lg - 8;
+  const scan = { flexGrow: 1, minHeight: 320 * zoom, alignItems: 'center', justifyContent: 'center' } as const;
+  // Zoomed in, the scan pans sideways; on a one-screen page it also pans down. In the scroll
+  // layout the page itself grows, so the outer scroll handles up and down.
+  const Down = contained ? GestureScrollView : View;
   return (
-    <ScrollView
+    <GestureScrollView
       horizontal
       scrollEnabled={zoom > 1}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ width: zoom > 1 ? innerWidth * zoom : innerWidth, flexGrow: 1 }}
     >
-      <ScrollView scrollEnabled={zoom > 1} contentContainerStyle={{ flexGrow: 1, minHeight: 320 * zoom, alignItems: 'center', justifyContent: 'center' }}>
+      <Down {...(contained ? { scrollEnabled: zoom > 1, contentContainerStyle: scan } : { style: scan })}>
         <View accessible accessibilityLabel={`पान ${index + 1}. स्कॅन उपलब्ध नाही, परवानगीनंतर जोडले जाईल`} style={{ alignItems: 'center' }}>
           <Ionicons name="image-outline" size={iconSize.xl * zoom} color={paper.muted} accessibilityElementsHidden />
           <AppText variant="caption" align="center" style={{ color: paper.muted, marginTop: space.sm }}>{PLACEHOLDER_NOTE}</AppText>
         </View>
-      </ScrollView>
-    </ScrollView>
+      </Down>
+    </GestureScrollView>
   );
 }
 
 function SettingsPanel({
   mode,
+  layout,
+  onLayout,
   paperKey,
   onPaper,
   fontSize,
@@ -168,6 +211,8 @@ function SettingsPanel({
   onLineSpacing,
 }: {
   mode: ReaderMode;
+  layout: PageLayout;
+  onLayout: (l: PageLayout) => void;
   paperKey: PaperKey;
   onPaper: (k: PaperKey) => void;
   fontSize: number;
@@ -183,6 +228,15 @@ function SettingsPanel({
       accessibilityLabel="वाचन सेटिंग्ज"
       style={{ marginHorizontal: space.md, marginBottom: space.sm, padding: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, gap: space.sm, ...elevation[1] }}
     >
+      <SegmentedControl<PageLayout>
+        label="पानांची मांडणी"
+        value={layout}
+        onChange={onLayout}
+        options={[
+          { value: 'book', label: 'पुस्तक', testID: 'layout-book' },
+          { value: 'scroll', label: 'स्क्रोल', testID: 'layout-scroll' },
+        ]}
+      />
       {mode === 'modern' ? (
         <>
           <Row label={`अक्षराचा आकार ${fontSize}`}>

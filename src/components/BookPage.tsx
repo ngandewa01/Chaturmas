@@ -22,11 +22,25 @@ const turnEasing = Easing.bezier(0.77, 0, 0.175, 1);
 /**
  * One printed page: paper leaf over a few stacked page edges, a shade towards the spine,
  * a running head with the book title and the page number at the foot.
+ * By default it fills its parent; with `minHeight` (scroll layout) it grows with its content.
  */
-export function BookPage({ paper, runningHead, pageNumber, children }: { paper: Paper; runningHead: string; pageNumber: number; children: React.ReactNode }) {
+export function BookPage({
+  paper,
+  runningHead,
+  pageNumber,
+  minHeight,
+  children,
+}: {
+  paper: Paper;
+  runningHead: string;
+  pageNumber: number;
+  minHeight?: number;
+  children: React.ReactNode;
+}) {
   const { space, drop } = useAppTheme();
+  const grows = minHeight !== undefined;
   return (
-    <View style={styles.wrap}>
+    <View style={grows ? { minHeight } : styles.wrap}>
       {/* Stacked page edges, drawn back to front: each sits a little further out than the one above it. */}
       {[EDGE, (EDGE * 2) / 3, EDGE / 3].map((offset) => (
         <View
@@ -37,6 +51,7 @@ export function BookPage({ paper, runningHead, pageNumber, children }: { paper: 
       <View
         style={[
           styles.leaf,
+          grows ? styles.grow : styles.wrap,
           {
             backgroundColor: paper.page,
             paddingTop: space.lg,
@@ -51,7 +66,7 @@ export function BookPage({ paper, runningHead, pageNumber, children }: { paper: 
         <View style={[styles.spine, { backgroundColor: paper.gutter }]} />
         <AppText variant="caption" align="center" style={{ color: paper.muted }} numberOfLines={1}>{runningHead}</AppText>
         <View style={[styles.rule, { backgroundColor: paper.muted, marginTop: space.xxs, marginBottom: space.md }]} />
-        <View style={{ flex: 1 }}>{children}</View>
+        <View style={grows ? styles.grow : styles.wrap}>{children}</View>
         <AppText variant="caption" align="center" style={{ color: paper.muted, marginTop: space.xs }} accessibilityLabel={`पान ${pageNumber}`}>
           {`— ${toDevanagari(pageNumber)} —`}
         </AppText>
@@ -155,6 +170,16 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
     [count, reduced, angle, busy, land],
   );
 
+  // Switching from the scroll layout: open at that page without a turn.
+  const jumpTo = useCallback(
+    (to: number) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      land(Math.max(0, Math.min(count - 1, to)));
+    },
+    [count, land],
+  );
+
   const next = useCallback(() => goTo(target.current + 1), [goTo]);
   const prev = useCallback(() => goTo(target.current - 1), [goTo]);
 
@@ -233,22 +258,32 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
   // The turning leaf darkens as it tilts away from the light.
   const shadeStyle = useAnimatedStyle(() => ({ opacity: interpolate(angle.get(), [-90, 0], [0.35, 0]) }));
 
-  return { page, base, leaf, leafStyle, shadeStyle, next, prev, pan, width };
+  return { page, base, leaf, leafStyle, shadeStyle, next, prev, jumpTo, pan, width };
 }
 
-/** Draws the resting page and, while turning, the moving leaf. The leaf follows a horizontal drag. */
+/**
+ * Draws the resting page and, while turning, the moving leaf. The leaf follows a horizontal drag.
+ * Each page keeps its own view (keyed by page number, in page order, stacked with zIndex), so the
+ * page being lifted keeps its scroll position and a newly shown page opens at the top.
+ */
 export function PageTurnView({ turn, renderPage }: { turn: ReturnType<typeof usePageTurn>; renderPage: (index: number) => React.ReactNode }) {
-  const { width } = turn;
+  const { width, base, leaf } = turn;
+  const shown = leaf === null ? [base] : [base, leaf].sort((a, b) => a - b);
   return (
     <GestureDetector gesture={turn.pan}>
       <View style={styles.turnArea} onLayout={(e) => width.set(e.nativeEvent.layout.width - EDGE)}>
-        {renderPage(turn.base)}
-        {turn.leaf !== null ? (
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.turningLeaf, turn.leafStyle]}>
-            {renderPage(turn.leaf)}
-            <Animated.View style={[StyleSheet.absoluteFill, styles.turnShade, turn.shadeStyle]} />
-          </Animated.View>
-        ) : null}
+        {shown.map((index) =>
+          index === leaf ? (
+            <Animated.View key={index} pointerEvents="none" style={[StyleSheet.absoluteFill, styles.turningLeaf, turn.leafStyle]}>
+              {renderPage(index)}
+              <Animated.View style={[StyleSheet.absoluteFill, styles.turnShade, turn.shadeStyle]} />
+            </Animated.View>
+          ) : (
+            <Animated.View key={index} style={StyleSheet.absoluteFill}>
+              {renderPage(index)}
+            </Animated.View>
+          ),
+        )}
       </View>
     </GestureDetector>
   );
@@ -256,11 +291,12 @@ export function PageTurnView({ turn, renderPage }: { turn: ReturnType<typeof use
 
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
+  grow: { flexGrow: 1 },
   edge: { position: 'absolute', left: 0, borderTopRightRadius: 3, borderBottomRightRadius: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(60, 40, 20, 0.12)' },
-  leaf: { position: 'absolute', top: 0, left: 0, right: EDGE, bottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
+  leaf: { marginRight: EDGE, marginBottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   spine: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 },
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
   turnArea: { flex: 1 },
-  turningLeaf: { transformOrigin: 'left center' },
+  turningLeaf: { transformOrigin: 'left center', zIndex: 1 },
   turnShade: { backgroundColor: '#000', right: EDGE, bottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
 });
