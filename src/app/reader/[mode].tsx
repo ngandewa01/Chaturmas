@@ -8,6 +8,7 @@ import { BookmarkButton, ReadingProgress } from '@/components/Controls';
 import { IconButton } from '@/components/Buttons';
 import { PressableScale } from '@/components/PressableScale';
 import { CrossFade } from '@/components/Motion';
+import { SegmentedControl } from '@/components/Segmented';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { readerSettings } from '@/theme/tokens';
 import { useBookmarks } from '@/state/BookmarksProvider';
@@ -66,31 +67,21 @@ export default function ReaderScreen() {
   );
 }
 
-/** Two-segment control. Switching keeps the current page number. */
+/** Two-segment control with a sliding thumb. Switching keeps the current page number. */
 function ModeSwitch({ mode, onChange }: { mode: ReaderMode; onChange: (m: ReaderMode) => void }) {
-  const { colors, radius, space, touchTarget } = useAppTheme();
-  const options: { value: ReaderMode; label: string }[] = [
-    { value: 'original', label: 'मूळ पाने' },
-    { value: 'modern', label: 'आधुनिक मजकूर' },
-  ];
+  const { space } = useAppTheme();
   return (
-    <View accessibilityRole="tablist" accessibilityLabel="वाचन पद्धत" style={{ flexDirection: 'row', margin: space.md, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: 4 }}>
-      {options.map((o) => {
-        const selected = o.value === mode;
-        return (
-          <PressableScale
-            key={o.value}
-            testID={`mode-${o.value}`}
-            onPress={() => onChange(o.value)}
-            accessibilityRole="tab"
-            accessibilityLabel={o.label}
-            accessibilityState={{ selected }}
-            style={{ flex: 1, minHeight: touchTarget - 8, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? colors.primary : 'transparent' }}
-          >
-            <AppText variant="label" color={selected ? 'textOnPrimary' : 'text'}>{o.label}</AppText>
-          </PressableScale>
-        );
-      })}
+    <View style={{ margin: space.md }}>
+      <SegmentedControl<ReaderMode>
+        role="tab"
+        label="वाचन पद्धत"
+        value={mode}
+        onChange={onChange}
+        options={[
+          { value: 'original', label: 'मूळ पाने', testID: 'mode-original' },
+          { value: 'modern', label: 'आधुनिक मजकूर', testID: 'mode-modern' },
+        ]}
+      />
     </View>
   );
 }

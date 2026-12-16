@@ -5,6 +5,8 @@ import { AppText } from '@/components/AppText';
 import { AppHeader, ScreenContainer, SectionHeader } from '@/components/Layout';
 import { BookCard, ContentCard } from '@/components/Cards';
 import { useAppTheme } from '@/theme/ThemeProvider';
+import { Bookshelf } from '@/components/Bookshelf';
+import { Reveal } from '@/components/Motion';
 import { LIBRARY_ENTRIES, PLACEHOLDER_NOTE } from '@/content/placeholders';
 
 /** Book library: the complete Chaturmas book with progress, plus the module index. */
@@ -14,17 +16,34 @@ export default function LibraryScreen() {
     <ScreenContainer>
       <AppHeader title="ग्रंथ" subtitle="संपूर्ण चातुर्मास" />
       <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: space.xxl }}>
-        {LIBRARY_ENTRIES.map((b) => (
-          <View key={b.id} style={{ marginBottom: space.md }}>
-            <BookCard
-              title={b.title}
-              subtitle={b.subtitle}
-              pages={b.pages}
-              progress={b.progress}
-              onPress={() => router.push('/reader/modern')}
-            />
-          </View>
-        ))}
+        <Reveal index={0}>
+          <SectionHeader title="माझे कपाट" />
+          <Bookshelf
+            books={LIBRARY_ENTRIES.map((b) => ({
+              id: b.id,
+              title: b.title,
+              spineLabel: 'चातुर्मास',
+              progress: b.progress,
+              spine: 'royal' as const,
+              onOpen: () => router.push('/reader/modern'),
+            }))}
+          />
+        </Reveal>
+
+        <Reveal index={2}>
+          <SectionHeader title="पुस्तक तपशील" />
+          {LIBRARY_ENTRIES.map((b) => (
+            <View key={b.id} style={{ marginBottom: space.md }}>
+              <BookCard
+                title={b.title}
+                subtitle={b.subtitle}
+                pages={b.pages}
+                progress={b.progress}
+                onPress={() => router.push('/reader/modern')}
+              />
+            </View>
+          ))}
+        </Reveal>
 
         <SectionHeader title="वाचन पद्धत" />
         <ContentCard

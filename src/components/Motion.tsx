@@ -1,36 +1,43 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, ViewStyle, StyleProp } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleProp, ViewStyle } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 /**
- * Entrance: fade + rise 8 px, staggered by 40 ms, at most six items (unslop motion rule).
- * Reduced motion: opacity only, no movement.
+ * Reveal: fade and rise 8 px, staggered 40 ms apart, at most six steps.
+ * Reduced motion keeps the opacity change only.
  */
-export function FadeRise({ index = 0, children, style }: { index?: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Reveal({ index = 0, children, style }: { index?: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const { motion } = useAppTheme();
   const reduced = useReducedMotion();
-  const progress = useState(() => new Animated.Value(0))[0];
+  const p = useSharedValue(0);
 
   useEffect(() => {
-    const delay = Math.min(index, 6) * 40;
-    Animated.timing(progress, {
-      toValue: 1,
-      duration: motion.durationSlow,
-      delay,
-      easing: motion.easing,
-      useNativeDriver: true,
-    }).start();
-  }, [index, motion.durationSlow, motion.easing, progress]);
+    if (reduced) {
+      p.value = 1;
+      return;
+    }
+    p.value = withDelay(Math.min(index, 6) * 40, withTiming(1, { duration: motion.durationSlow, easing: motion.easing }));
+  }, [index, reduced, motion.durationSlow, motion.easing, p]);
 
-  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 8, 0] });
-  return <Animated.View style={[style, { opacity: progress, transform: [{ translateY }] }]}>{children}</Animated.View>;
+  const animated = useAnimatedStyle(() => ({
+    opacity: p.value,
+    transform: [{ translateY: (1 - p.value) * (reduced ? 0 : 8) }],
+  }));
+  return <Animated.View style={[style, animated]}>{children}</Animated.View>;
 }
 
-/** Cross-fade for content swaps (reader mode switch). Opacity only, so it is safe with reduced motion. */
+/** Cross-fade when the content key changes (reader mode switch). Opacity only. */
 export function CrossFade({ keyValue, children }: { keyValue: string; children: React.ReactNode }) {
   const { motion } = useAppTheme();
-  const opacity = useState(() => new Animated.Value(1))[0];
+  const opacity = useSharedValue(1);
   const first = useRef(true);
 
   useEffect(() => {
@@ -38,24 +45,33 @@ export function CrossFade({ keyValue, children }: { keyValue: string; children: 
       first.current = false;
       return;
     }
-    opacity.setValue(0);
-    Animated.timing(opacity, { toValue: 1, duration: motion.durationBase, easing: motion.easing, useNativeDriver: true }).start();
+    opacity.value = 0;
+    opacity.value = withTiming(1, { duration: motion.durationBase, easing: motion.easing });
   }, [keyValue, motion.durationBase, motion.easing, opacity]);
 
-  return <Animated.View style={{ flex: 1, opacity }}>{children}</Animated.View>;
+  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <Animated.View style={[{ flex: 1 }, animated]}>{children}</Animated.View>;
 }
 
-/** Icon "settle" for the selected tab (icon-motion: the icon sinks 2 px and eases back, no bounce). */
+/**
+ * Icon "settle" when a state becomes active: the icon dips 2 px and eases back.
+ * icon-motion: one short gesture, no bounce.
+ */
 export function SettleIcon({ active, children }: { active: boolean; children: React.ReactNode }) {
   const { motion } = useAppTheme();
   const reduced = useReducedMotion();
-  const y = useState(() => new Animated.Value(0))[0];
+  const y = useSharedValue(0);
+  const first = useRef(true);
 
   useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
     if (!active || reduced) return;
-    y.setValue(2);
-    Animated.timing(y, { toValue: 0, duration: motion.durationBase, easing: motion.easing, useNativeDriver: true }).start();
+    y.value = withSequence(withTiming(2, { duration: 80 }), withTiming(0, { duration: motion.durationBase, easing: motion.easing }));
   }, [active, reduced, motion.durationBase, motion.easing, y]);
 
-  return <Animated.View style={{ transform: [{ translateY: y }] }}>{children}</Animated.View>;
+  const animated = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  return <Animated.View style={animated}>{children}</Animated.View>;
 }
