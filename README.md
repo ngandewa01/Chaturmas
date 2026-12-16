@@ -1,11 +1,21 @@
-# Android test builds
+# Android test builds: संपूर्ण चातुर्मास
 
-Test builds of संपूर्ण चातुर्मास for trying on an Android phone. Not production releases.
+**Test builds only.** Every APK here has placeholder content: no book text or scans yet.
+They are signed with the Android debug key, so they install on your own phone but are not
+releases and cannot go on the Play Store. Do not treat any of them as production-ready.
 
-## sampurn-chaturmas-0.2.0.apk
+## Installing
 
-- Built from 1955785 on claude/gallant-noether-dwl8uc
-- Reader: पुस्तक (drag to turn pages) and स्क्रोल (pages one below another), switch in Aa settings
-- Placeholder pages only: no book text or scans yet
-- Signed with the Android debug key: open the APK on the phone and allow installing unknown apps. Not for the Play Store.
-- Not yet tested on a physical device
+Open the APK's download link on an Android phone, allow your browser to install unknown apps
+if asked, then tap Install. A newer build installs as an update over an older one.
+
+## Builds
+
+Newest last. Check a download with `sha256sum <file>` (or `shasum -a 256` on a Mac).
+
+| File | Version | versionCode | Source commit | Built (UTC) | Size (bytes) | SHA-256 |
+|---|---|---|---|---|---|---|
+| [sampurn-chaturmas-0.2.0.apk](sampurn-chaturmas-0.2.0.apk) | 0.2.0 | 1 | `1955785` | 2026-12-16T15:58Z | 49933494 | `9b1f7b9655f8732139613ad120c67d55217a784963216e8c1d577c34cbb63053` |
+
+Builds are made and uploaded with `scripts/apk-test-build.sh` in the source branch
+(see `docs/apk-test-builds.md` there).
