@@ -75,8 +75,8 @@ export function SecondaryButton({ label, onPress, icon, disabled, accessibilityH
       ]}
     >
       <View style={styles.row}>
-        {icon ? <Ionicons name={icon} size={20} color={colors.primary} accessibilityElementsHidden /> : null}
-        <AppText variant="heading" color="primary" style={{ marginLeft: icon ? space.xs : 0 }}>
+        {icon ? <Ionicons name={icon} size={20} color={colors.ink} accessibilityElementsHidden /> : null}
+        <AppText variant="heading" color="ink" style={{ marginLeft: icon ? space.xs : 0 }}>
           {label}
         </AppText>
       </View>
@@ -96,7 +96,7 @@ interface IconButtonProps {
 /** Icon-only control with a 48 px touch target and a required accessible label. */
 export function IconButton({ icon, label, onPress, active, tone = 'default', testID }: IconButtonProps) {
   const { colors, touchTarget, iconSize } = useAppTheme();
-  const iconColor = tone === 'onPrimary' ? colors.textOnPrimary : active ? colors.accentDark : colors.primary;
+  const iconColor = tone === 'onPrimary' ? colors.textOnPrimary : active ? colors.accentDark : colors.ink;
   return (
     <PressableScale
       testID={testID}

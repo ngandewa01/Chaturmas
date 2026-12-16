@@ -32,7 +32,7 @@ export function ContentCard({
       <View style={styles.row}>
         {icon ? (
           <View style={[styles.iconBox, { backgroundColor: colors.surfaceMuted, borderRadius: radius.md, marginRight: space.md }]}>
-            <Ionicons name={icon} size={iconSize.lg} color={colors.primary} accessibilityElementsHidden />
+            <Ionicons name={icon} size={iconSize.lg} color={colors.ink} accessibilityElementsHidden />
           </View>
         ) : null}
         <View style={{ flex: 1 }}>

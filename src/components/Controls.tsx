@@ -95,7 +95,7 @@ export function BookmarkButton({ active, onToggle, label = 'खूण' }: { acti
       style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
     >
       <Animated.View style={ribbon}>
-        <Ionicons name={active ? 'bookmark' : 'bookmark-outline'} size={24} color={active ? colors.accentDark : colors.primary} accessibilityElementsHidden />
+        <Ionicons name={active ? 'bookmark' : 'bookmark-outline'} size={24} color={active ? colors.accentDark : colors.ink} accessibilityElementsHidden />
       </Animated.View>
     </PressableScale>
   );

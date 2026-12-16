@@ -5,7 +5,7 @@ import { TypeVariant } from '@/theme/tokens';
 
 interface AppTextProps extends TextProps {
   variant?: TypeVariant;
-  color?: 'text' | 'textSecondary' | 'primary' | 'accentText' | 'textOnPrimary' | 'error' | 'templeGreen';
+  color?: 'text' | 'textSecondary' | 'primary' | 'ink' | 'accentText' | 'textOnPrimary' | 'error' | 'templeGreen';
   align?: TextStyle['textAlign'];
   style?: StyleProp<TextStyle>;
 }
@@ -22,7 +22,7 @@ export function AppText({ variant = 'body', color = 'text', align, style, childr
       allowFontScaling
       maxFontSizeMultiplier={2}
       {...rest}
-      style={[{ fontFamily: t.fontFamily, fontSize: t.fontSize, lineHeight: t.lineHeight, color: colors[color === 'primary' ? 'primary' : color], textAlign: align }, style]}
+      style={[{ fontFamily: t.fontFamily, fontSize: t.fontSize, lineHeight: t.lineHeight, color: colors[color], textAlign: align }, style]}
     >
       {children}
     </Text>

@@ -1,5 +1,5 @@
 import { contrastRatio } from '@/theme/contrast';
-import { darkColors, lightColors, motion, readerSettings, space, touchTarget, typography } from '@/theme/tokens';
+import { darkColors, lightColors, motion, paperThemes, readerSettings, space, touchTarget, typography } from '@/theme/tokens';
 
 const AA_TEXT = 4.5;
 const AA_LARGE_OR_UI = 3;
@@ -50,5 +50,19 @@ describe('spacing and touch', () => {
 
   it('keeps press feedback subtle (never shrinks below 0.95)', () => {
     expect(motion.pressScale).toBeGreaterThanOrEqual(0.95);
+  });
+});
+
+describe('reader paper', () => {
+  it.each(Object.entries(paperThemes))('%s page keeps text and muted text at WCAG AA', (_, paper) => {
+    expect(contrastRatio(paper.text, paper.page)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(paper.muted, paper.page)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('ink', () => {
+  it.each([['light', lightColors], ['dark', darkColors]] as const)('%s ink passes 4.5:1 on background and surface', (_, c) => {
+    expect(contrastRatio(c.ink, c.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(c.ink, c.surface)).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,26 +9,41 @@ import { IconButton } from '@/components/Buttons';
 import { PressableScale } from '@/components/PressableScale';
 import { CrossFade } from '@/components/Motion';
 import { SegmentedControl } from '@/components/Segmented';
+import { BookPage, PageTurnView, usePageTurn } from '@/components/BookPage';
 import { useAppTheme } from '@/theme/ThemeProvider';
-import { readerSettings } from '@/theme/tokens';
+import { Paper, PaperKey, paperThemes, readerSettings } from '@/theme/tokens';
 import { useBookmarks } from '@/state/BookmarksProvider';
 import { PLACEHOLDER_NOTE } from '@/content/placeholders';
 
 export type ReaderMode = 'original' | 'modern';
-type PageBackground = 'ivory' | 'paper' | 'night';
 
-const PAGE_COUNT = 3; // placeholder pages until licensed scans exist (M4)
+const BOOK_TITLE = 'संपूर्ण चातुर्मास';
+const PAGE_COUNT = 3; // placeholder pages until licensed scans and text exist (M4)
 const ZOOM_STEPS = [1, 1.5, 2, 3] as const;
 
-/** Reader: switch between the original scanned pages and the modern Marathi text. */
+/** Reader: the book as printed pages, in original (scanned) or modern (Unicode text) mode. */
 export default function ReaderScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const mode: ReaderMode = params.mode === 'original' ? 'original' : 'modern';
-  const { colors, space } = useAppTheme();
+  const { space, mode: themeMode } = useAppTheme();
   const { isBookmarked, toggle } = useBookmarks();
-  const [page, setPage] = useState(0);
+  const turn = usePageTurn(PAGE_COUNT);
+  const [paperKey, setPaperKey] = useState<PaperKey>(themeMode === 'dark' ? 'night' : 'cream');
+  const [fontSize, setFontSize] = useState<number>(readerSettings.defaultFontSize);
+  const [lineSpacing, setLineSpacing] = useState<number>(readerSettings.defaultLineSpacing);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const [showSettings, setShowSettings] = useState(false);
+  const paper = paperThemes[paperKey];
+  const zoom = ZOOM_STEPS[zoomIndex];
+  const page = turn.page;
   const bookmarkId = `${mode}:page-${page + 1}`;
   const title = mode === 'original' ? 'मूळ पाने' : 'आधुनिक मजकूर';
+
+  const renderPage = (index: number) => (
+    <BookPage paper={paper} runningHead={BOOK_TITLE} pageNumber={index + 1}>
+      {mode === 'original' ? <ScanPage index={index} paper={paper} zoom={zoom} /> : <TextPage index={index} paper={paper} fontSize={fontSize} lineSpacing={lineSpacing} />}
+    </BookPage>
+  );
 
   return (
     <ScreenContainer edges={['top', 'left', 'right', 'bottom']}>
@@ -38,175 +53,166 @@ export default function ReaderScreen() {
         onBack={() => router.back()}
         backLabel="ग्रंथ विभागात परत जा"
         right={
-          <BookmarkButton
-            active={isBookmarked(bookmarkId)}
-            label={`पान ${page + 1}`}
-            onToggle={() => toggle({ id: bookmarkId, title: `${title} · पान ${page + 1}`, route: `/reader/${mode}` })}
-          />
+          <View style={{ flexDirection: 'row' }}>
+            <IconButton icon="text-outline" label="वाचन सेटिंग्ज" onPress={() => setShowSettings((s) => !s)} active={showSettings} testID="reader-settings" />
+            <BookmarkButton
+              active={isBookmarked(bookmarkId)}
+              label={`पान ${page + 1}`}
+              onToggle={() => toggle({ id: bookmarkId, title: `${title} · पान ${page + 1}`, route: `/reader/${mode}` })}
+            />
+          </View>
         }
       />
 
-      <ModeSwitch mode={mode} onChange={(next) => router.setParams({ mode: next })} />
+      <View style={{ marginHorizontal: space.md, marginBottom: space.sm }}>
+        <SegmentedControl<ReaderMode>
+          role="tab"
+          label="वाचन पद्धत"
+          value={mode}
+          onChange={(next) => router.setParams({ mode: next })}
+          options={[
+            { value: 'original', label: 'मूळ पाने', testID: 'mode-original' },
+            { value: 'modern', label: 'आधुनिक मजकूर', testID: 'mode-modern' },
+          ]}
+        />
+      </View>
 
-      <CrossFade keyValue={mode}>
-        {mode === 'original' ? (
-          <OriginalPages page={page} onPageChange={setPage} />
-        ) : (
-          <ModernText page={page} onPageChange={setPage} />
-        )}
-      </CrossFade>
+      {showSettings ? (
+        <SettingsPanel
+          mode={mode}
+          paperKey={paperKey}
+          onPaper={setPaperKey}
+          fontSize={fontSize}
+          onFontSize={setFontSize}
+          lineSpacing={lineSpacing}
+          onLineSpacing={setLineSpacing}
+        />
+      ) : null}
 
-      <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: space.md, paddingVertical: space.xs }]}>
-        <IconButton icon="chevron-back" label="मागील पान" onPress={() => setPage((p) => Math.max(0, p - 1))} testID="prev-page" />
+      {mode === 'original' ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: space.md }}>
+          <AppText variant="caption" color="textSecondary">{`झूम ${zoom}x`}</AppText>
+          <IconButton icon="remove-circle-outline" label="छोटे करा" onPress={() => setZoomIndex((z) => Math.max(0, z - 1))} testID="zoom-out" />
+          <IconButton icon="add-circle-outline" label="मोठे करा" onPress={() => setZoomIndex((z) => Math.min(ZOOM_STEPS.length - 1, z + 1))} testID="zoom-in" />
+        </View>
+      ) : null}
+
+      <View style={{ flex: 1, paddingHorizontal: space.md, paddingBottom: space.xs }}>
+        <CrossFade keyValue={mode}>
+          {/* When a scan is zoomed in, horizontal drags pan the scan instead of turning the page. */}
+          <PageTurnView turn={turn} renderPage={renderPage} swipeEnabled={mode === 'modern' || zoom === 1} />
+        </CrossFade>
+      </View>
+
+      <View style={[styles.footer, { paddingHorizontal: space.md, paddingBottom: space.xs }]}>
+        <IconButton icon="chevron-back" label="मागील पान" onPress={turn.prev} testID="prev-page" />
         <View style={{ flex: 1, paddingHorizontal: space.sm }}>
           <ReadingProgress value={(page + 1) / PAGE_COUNT} label="वाचन प्रगती" compact />
         </View>
-        <IconButton icon="chevron-forward" label="पुढील पान" onPress={() => setPage((p) => Math.min(PAGE_COUNT - 1, p + 1))} testID="next-page" />
+        <IconButton icon="chevron-forward" label="पुढील पान" onPress={turn.next} testID="next-page" />
       </View>
     </ScreenContainer>
   );
 }
 
-/** Two-segment control with a sliding thumb. Switching keeps the current page number. */
-function ModeSwitch({ mode, onChange }: { mode: ReaderMode; onChange: (m: ReaderMode) => void }) {
-  const { space } = useAppTheme();
-  return (
-    <View style={{ margin: space.md }}>
-      <SegmentedControl<ReaderMode>
-        role="tab"
-        label="वाचन पद्धत"
-        value={mode}
-        onChange={onChange}
-        options={[
-          { value: 'original', label: 'मूळ पाने', testID: 'mode-original' },
-          { value: 'modern', label: 'आधुनिक मजकूर', testID: 'mode-modern' },
-        ]}
-      />
-    </View>
-  );
-}
-
-/** Original mode: horizontal paging over scanned pages, with zoom in steps. No real scans yet. */
-function OriginalPages({ page, onPageChange }: { page: number; onPageChange: (p: number) => void }) {
-  const { colors, radius, space, iconSize } = useAppTheme();
-  const { width } = useWindowDimensions();
-  const [zoomIndex, setZoomIndex] = useState(0);
-  const zoom = ZOOM_STEPS[zoomIndex];
-  const pagerRef = useRef<React.ElementRef<typeof ScrollView>>(null);
-
-  // Footer buttons change `page`; the pager follows. Swipes update `page` via onMomentumScrollEnd.
-  useEffect(() => {
-    pagerRef.current?.scrollTo({ x: page * width, animated: true });
-  }, [page, width]);
-
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space.md, gap: space.xs }}>
-        <IconButton icon="remove-circle-outline" label="छोटे करा" onPress={() => setZoomIndex((z) => Math.max(0, z - 1))} testID="zoom-out" />
-        <IconButton icon="add-circle-outline" label="मोठे करा" onPress={() => setZoomIndex((z) => Math.min(ZOOM_STEPS.length - 1, z + 1))} testID="zoom-in" />
-      </View>
-      <ScrollView
-        ref={pagerRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={(e) => onPageChange(Math.round(e.nativeEvent.contentOffset.x / width))}
-        accessibilityLabel="मूळ पानांचा संग्रह"
-      >
-        {Array.from({ length: PAGE_COUNT }, (_, i) => (
-          <ScrollView key={i} contentContainerStyle={{ width: width * zoom, padding: space.md, alignItems: 'center' }} style={{ width }}>
-            <View
-              accessible
-              accessibilityLabel={`पान ${i + 1}. स्कॅन उपलब्ध नाही, परवानगीनंतर जोडले जाईल`}
-              style={{ width: width * zoom - space.md * 2, minHeight: 520 * zoom, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', padding: space.lg }}
-            >
-              <Ionicons name="document-outline" size={iconSize.xl * zoom} color={colors.accentDark} accessibilityElementsHidden />
-              <AppText variant="heading" color="textSecondary" align="center" style={{ marginTop: space.md }}>
-                {`पान ${i + 1}`}
-              </AppText>
-              <AppText variant="caption" color="textSecondary" align="center" style={{ marginTop: space.xs }}>
-                {PLACEHOLDER_NOTE}
-              </AppText>
-            </View>
-          </ScrollView>
-        ))}
-      </ScrollView>
-      <AppText variant="caption" color="textSecondary" align="center" style={{ paddingVertical: space.xxs }}>
-        {`झूम ${zoom}x`}
-      </AppText>
-    </View>
-  );
-}
-
-const BG: Record<PageBackground, { label: string; color: string; text: string }> = {
-  ivory: { label: 'आयव्हरी', color: '#FFF9EF', text: '#302A26' },
-  paper: { label: 'कागद', color: '#F3EBDD', text: '#302A26' },
-  night: { label: 'रात्र', color: '#0F1A33', text: '#F3EBDD' },
-};
-
-/** Modern mode: Unicode Marathi with font size, line spacing and background choices. */
-function ModernText({ page, onPageChange }: { page: number; onPageChange: (p: number) => void }) {
-  const { space, radius, colors, touchTarget } = useAppTheme();
-  const [fontSize, setFontSize] = useState<number>(readerSettings.defaultFontSize);
-  const [lineSpacing, setLineSpacing] = useState<number>(readerSettings.defaultLineSpacing);
-  const [background, setBackground] = useState<PageBackground>('ivory');
-  const [showSettings, setShowSettings] = useState(false);
-  const bg = BG[background];
-
+/** Modern mode page: a small ornament, then justified serif Marathi text. No book text yet. */
+function TextPage({ index, paper, fontSize, lineSpacing }: { index: number; paper: Paper; fontSize: number; lineSpacing: number }) {
+  const { space, colors } = useAppTheme();
   const lineHeight = useMemo(() => Math.round(fontSize * lineSpacing), [fontSize, lineSpacing]);
-  const sizeIndex = readerSettings.fontSizes.indexOf(fontSize as (typeof readerSettings.fontSizes)[number]);
-  const spacingIndex = readerSettings.lineSpacing.indexOf(lineSpacing as (typeof readerSettings.lineSpacing)[number]);
-
   return (
-    <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space.md }}>
-        <IconButton icon="text-outline" label="अक्षर सेटिंग्ज" onPress={() => setShowSettings((s) => !s)} active={showSettings} testID="reader-settings" />
-      </View>
-
-      {showSettings ? (
-        <View style={{ marginHorizontal: space.md, padding: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: space.sm }} accessibilityLabel="वाचन सेटिंग्ज">
-          <Row label={`अक्षराचा आकार ${fontSize}`}>
-            <IconButton icon="remove" label="अक्षर लहान करा" onPress={() => sizeIndex > 0 && setFontSize(readerSettings.fontSizes[sizeIndex - 1])} testID="font-smaller" />
-            <IconButton icon="add" label="अक्षर मोठे करा" onPress={() => sizeIndex < readerSettings.fontSizes.length - 1 && setFontSize(readerSettings.fontSizes[sizeIndex + 1])} testID="font-larger" />
-          </Row>
-          <Row label={`ओळींमधील अंतर ${lineSpacing}`}>
-            <IconButton icon="remove" label="अंतर कमी करा" onPress={() => spacingIndex > 0 && setLineSpacing(readerSettings.lineSpacing[spacingIndex - 1])} testID="spacing-less" />
-            <IconButton icon="add" label="अंतर वाढवा" onPress={() => spacingIndex < readerSettings.lineSpacing.length - 1 && setLineSpacing(readerSettings.lineSpacing[spacingIndex + 1])} testID="spacing-more" />
-          </Row>
-          <View accessibilityRole="radiogroup" accessibilityLabel="पानाचा रंग" style={{ flexDirection: 'row', gap: space.xs }}>
-            {(Object.keys(BG) as PageBackground[]).map((key) => {
-              const selected = key === background;
-              return (
-                <PressableScale
-                  key={key}
-                  onPress={() => setBackground(key)}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`${BG[key].label} पार्श्वभूमी`}
-                  accessibilityState={{ selected }}
-                  style={{ flex: 1, minHeight: touchTarget, borderRadius: radius.md, backgroundColor: BG[key].color, borderWidth: selected ? 2 : 1, borderColor: selected ? colors.accentDark : colors.border, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <AppText variant="label" style={{ color: BG[key].text }}>{BG[key].label}</AppText>
-                </PressableScale>
-              );
-            })}
-          </View>
+    <ScrollView showsVerticalScrollIndicator={false} accessibilityLabel={`आधुनिक मजकूर, पान ${index + 1}`}>
+      {index === 0 ? (
+        <View style={[styles.ornament, { marginBottom: space.md }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
+          <View style={[styles.ornamentDiamond, { borderColor: colors.accent, marginHorizontal: space.xs }]} />
+          <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
         </View>
       ) : null}
+      <AppText variant="readerBody" style={{ fontSize, lineHeight, color: paper.text, textAlign: 'justify' }}>
+        {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
+      </AppText>
+      <AppText variant="caption" style={{ color: paper.muted, marginTop: space.md }}>{PLACEHOLDER_NOTE}</AppText>
+    </ScrollView>
+  );
+}
 
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, backgroundColor: bg.color, flexGrow: 1 }} style={{ backgroundColor: bg.color }} accessibilityLabel="आधुनिक मजकूर">
-        <AppText
-          style={{ fontSize, lineHeight, color: bg.text }}
-          variant="readerBody"
-        >
-          {`पान ${page + 1}`}
-        </AppText>
-        <AppText style={{ fontSize, lineHeight, color: bg.text, marginTop: space.md }} variant="readerBody">
-          {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
-        </AppText>
-        <AppText style={{ fontSize, lineHeight, color: bg.text, marginTop: space.sm }} variant="caption" color="textSecondary">
-          {PLACEHOLDER_NOTE}
-        </AppText>
+/** Original mode page: where the scanned page will sit. Zoom enlarges it and lets it pan. No scans yet. */
+function ScanPage({ index, paper, zoom }: { index: number; paper: Paper; zoom: number }) {
+  const { space, iconSize } = useAppTheme();
+  const { width } = useWindowDimensions();
+  const innerWidth = width - space.md * 2 - space.xl - space.lg - 8;
+  return (
+    <ScrollView
+      horizontal
+      scrollEnabled={zoom > 1}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ width: zoom > 1 ? innerWidth * zoom : innerWidth, flexGrow: 1 }}
+    >
+      <ScrollView scrollEnabled={zoom > 1} contentContainerStyle={{ flexGrow: 1, minHeight: 320 * zoom, alignItems: 'center', justifyContent: 'center' }}>
+        <View accessible accessibilityLabel={`पान ${index + 1}. स्कॅन उपलब्ध नाही, परवानगीनंतर जोडले जाईल`} style={{ alignItems: 'center' }}>
+          <Ionicons name="image-outline" size={iconSize.xl * zoom} color={paper.muted} accessibilityElementsHidden />
+          <AppText variant="caption" align="center" style={{ color: paper.muted, marginTop: space.sm }}>{PLACEHOLDER_NOTE}</AppText>
+        </View>
       </ScrollView>
+    </ScrollView>
+  );
+}
+
+function SettingsPanel({
+  mode,
+  paperKey,
+  onPaper,
+  fontSize,
+  onFontSize,
+  lineSpacing,
+  onLineSpacing,
+}: {
+  mode: ReaderMode;
+  paperKey: PaperKey;
+  onPaper: (k: PaperKey) => void;
+  fontSize: number;
+  onFontSize: (n: number) => void;
+  lineSpacing: number;
+  onLineSpacing: (n: number) => void;
+}) {
+  const { space, radius, colors, touchTarget, elevation } = useAppTheme();
+  const sizeIndex = readerSettings.fontSizes.indexOf(fontSize as (typeof readerSettings.fontSizes)[number]);
+  const spacingIndex = readerSettings.lineSpacing.indexOf(lineSpacing as (typeof readerSettings.lineSpacing)[number]);
+  return (
+    <View
+      accessibilityLabel="वाचन सेटिंग्ज"
+      style={{ marginHorizontal: space.md, marginBottom: space.sm, padding: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, gap: space.sm, ...elevation[1] }}
+    >
+      {mode === 'modern' ? (
+        <>
+          <Row label={`अक्षराचा आकार ${fontSize}`}>
+            <IconButton icon="remove" label="अक्षर लहान करा" onPress={() => sizeIndex > 0 && onFontSize(readerSettings.fontSizes[sizeIndex - 1])} testID="font-smaller" />
+            <IconButton icon="add" label="अक्षर मोठे करा" onPress={() => sizeIndex < readerSettings.fontSizes.length - 1 && onFontSize(readerSettings.fontSizes[sizeIndex + 1])} testID="font-larger" />
+          </Row>
+          <Row label={`ओळींमधील अंतर ${lineSpacing}`}>
+            <IconButton icon="remove" label="अंतर कमी करा" onPress={() => spacingIndex > 0 && onLineSpacing(readerSettings.lineSpacing[spacingIndex - 1])} testID="spacing-less" />
+            <IconButton icon="add" label="अंतर वाढवा" onPress={() => spacingIndex < readerSettings.lineSpacing.length - 1 && onLineSpacing(readerSettings.lineSpacing[spacingIndex + 1])} testID="spacing-more" />
+          </Row>
+        </>
+      ) : null}
+      <View accessibilityRole="radiogroup" accessibilityLabel="पानाचा रंग" style={{ flexDirection: 'row', gap: space.xs }}>
+        {(Object.keys(paperThemes) as PaperKey[]).map((key) => {
+          const selected = key === paperKey;
+          const p = paperThemes[key];
+          return (
+            <PressableScale
+              key={key}
+              onPress={() => onPaper(key)}
+              accessibilityRole="radio"
+              accessibilityLabel={`${p.label} पान`}
+              accessibilityState={{ selected }}
+              style={{ flex: 1, minHeight: touchTarget, borderRadius: radius.md, backgroundColor: p.page, borderWidth: selected ? 2 : 1, borderColor: selected ? colors.accentDark : p.edge, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <AppText variant="label" style={{ color: p.text }}>{p.label}</AppText>
+            </PressableScale>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -222,5 +228,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 const styles = StyleSheet.create({
-  footer: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
+  footer: { flexDirection: 'row', alignItems: 'center' },
+  ornament: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  ornamentLine: { width: 40, height: 1 },
+  ornamentDiamond: { width: 8, height: 8, borderWidth: 1, transform: [{ rotate: '45deg' }] },
 });

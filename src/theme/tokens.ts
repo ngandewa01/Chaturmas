@@ -10,6 +10,7 @@ import { Easing } from 'react-native-reanimated';
 export interface ColorTokens {
   primary: string;
   primaryLight: string;
+  ink: string; // icons and blue text on surfaces; primary in light, lightened in dark for contrast
   accent: string; // antique gold: decoration, borders, icons, progress
   accentDark: string; // gold dark: pressed states
   accentText: string; // derived: gold-toned text that passes 4.5:1 on the background
@@ -32,6 +33,7 @@ export interface ColorTokens {
 export const lightColors: ColorTokens = {
   primary: '#172D59',
   primaryLight: '#29477A',
+  ink: '#172D59',
   accent: '#D6AE65',
   accentDark: '#B68A42',
   accentText: '#7A5A1E',
@@ -55,6 +57,7 @@ export const lightColors: ColorTokens = {
 export const darkColors: ColorTokens = {
   primary: '#29477A',
   primaryLight: '#3A5C93',
+  ink: '#A9BEE6',
   accent: '#D6AE65',
   accentDark: '#E7C487',
   accentText: '#E7C487',
@@ -113,6 +116,23 @@ export const readerSettings = {
   defaultFontSize: 18,
   defaultLineSpacing: 1.8,
 } as const;
+
+/** Book paper for the reader. Text and muted text pass WCAG AA on each page colour (see tokens.test). */
+export interface Paper {
+  label: string;
+  page: string; // the leaf
+  edge: string; // stacked page edges behind the leaf
+  text: string;
+  muted: string; // running head, page number
+  gutter: string; // shade towards the spine
+}
+
+export const paperThemes = {
+  cream: { label: 'कागद', page: '#FBF4E4', edge: '#EADFC6', text: '#2E2721', muted: '#6E6255', gutter: 'rgba(90, 64, 30, 0.22)' },
+  sepia: { label: 'जुना कागद', page: '#F1E1C0', edge: '#DECA9F', text: '#3A2C1C', muted: '#6B5638', gutter: 'rgba(90, 60, 20, 0.3)' },
+  night: { label: 'रात्र', page: '#1E2740', edge: '#141B30', text: '#EDE3D1', muted: '#B3A994', gutter: 'rgba(0, 0, 0, 0.5)' },
+} satisfies Record<string, Paper>;
+export type PaperKey = keyof typeof paperThemes;
 
 /** Spacing scale on a 4 px base with 8 px rhythm for layout. */
 export const space = {

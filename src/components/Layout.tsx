@@ -70,7 +70,7 @@ export function EmptyState({ title, message, icon = 'leaf-outline' }: { title: s
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
-  side: { width: 56, flexDirection: 'row', alignItems: 'center' },
+  side: { width: 96, flexDirection: 'row', alignItems: 'center' }, // room for two 48 px actions
   center: { flex: 1, alignItems: 'center' },
   sectionRow: { flexDirection: 'row', alignItems: 'center' },
 });
