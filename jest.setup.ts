@@ -14,12 +14,22 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: Animated,
+    // One object per hook call for the life of the component, like the real thing.
     useSharedValue: (initial: unknown) => {
-      const sv = { value: initial, get: () => sv.value, set: (v: unknown) => { sv.value = v; } };
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const [sv] = require('react').useState(() => {
+        const made = { value: initial, get: () => made.value, set: (v: unknown) => { made.value = v; } };
+        return made;
+      });
       return sv;
     },
     useAnimatedStyle: () => ({}),
-    useAnimatedScrollHandler: () => () => {},
+    // Runs the handler's scroll callback synchronously with the native event, as the UI thread would.
+    useAnimatedScrollHandler: (handlers: ((e: unknown) => void) | { onScroll?: (e: unknown) => void }) => (event: { nativeEvent?: unknown }) => {
+      const run = typeof handlers === 'function' ? handlers : handlers.onScroll;
+      run?.(event.nativeEvent ?? event);
+    },
+    useAnimatedReaction: () => {},
     withTiming: identity,
     withSpring: (v: unknown, _c?: unknown, cb?: (finished: boolean) => void) => {
       cb?.(true);
