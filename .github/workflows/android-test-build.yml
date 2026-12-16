@@ -1,0 +1,76 @@
+name: Android test build
+
+# Checks the code, then builds a debug-signed TEST APK with placeholder content.
+# Not a release: do not publish it to the Play Store or call it production-ready.
+# Download it from the run's "Artifacts" section.
+on:
+  push:
+    branches: ['claude/**', main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo lint
+      - run: npx jest --ci
+
+  apk:
+    name: Build APK
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json', 'app.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - run: npm ci
+      - name: Build
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          GRADLE_ARGS: -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: scripts/apk-test-build.sh build
+      - name: Summary
+        run: |
+          for m in dist/apk/*.json; do
+            {
+              echo '### Android test build (placeholder content, debug-signed)'
+              echo '```json'
+              cat "$m"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sampurn-chaturmas-test-apk-${{ github.sha }}
+          path: dist/apk/
+          if-no-files-found: error
+          retention-days: 30

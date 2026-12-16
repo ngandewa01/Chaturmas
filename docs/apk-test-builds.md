@@ -53,6 +53,15 @@ generated from it. Its history only moves forward: builds are added and never re
 
    `https://github.com/ngandewa01/Chaturmas/raw/apk-builds/<file>`
 
+## Building on GitHub
+
+`.github/workflows/android-test-build.yml` runs on every push to `claude/**` and `main`, and can be
+started by hand from the Actions tab (Run workflow). It runs the type check, lint and tests, then
+builds the same debug-signed test APK with `scripts/apk-test-build.sh build`. The APK and its
+manifest (version, commit, size, SHA-256) are in the run's **Artifacts** section for 30 days, and the
+manifest is also shown in the run summary. The workflow does not publish to `apk-builds`; use
+`publish` for that.
+
 ## Checking a download by hand
 
 ```bash
