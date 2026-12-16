@@ -16,6 +16,7 @@ Newest last. Check a download with `sha256sum <file>` (or `shasum -a 256` on a M
 | File | Version | versionCode | Source commit | Built (UTC) | Size (bytes) | SHA-256 |
 |---|---|---|---|---|---|---|
 | [sampurn-chaturmas-0.2.0.apk](sampurn-chaturmas-0.2.0.apk) | 0.2.0 | 1 | `1955785` | 2026-12-16T15:58Z | 49933494 | `9b1f7b9655f8732139613ad120c67d55217a784963216e8c1d577c34cbb63053` |
+| [sampurn-chaturmas-0.2.1-c87e525.apk](sampurn-chaturmas-0.2.1-c87e525.apk) | 0.2.1 | 2 | `c87e525` | 2026-12-16T17:56:01Z | 49933630 | `55d9645e5125a4bf25882b69f4f28eea75680da7ad2e835e834b287d64c9d848` |
 
 Builds are made and uploaded with `scripts/apk-test-build.sh` in the source branch
 (see `docs/apk-test-builds.md` there).
