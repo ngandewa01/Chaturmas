@@ -3,8 +3,13 @@ import { useColorScheme } from 'react-native';
 import {
   ColorTokens,
   darkColors,
-  elevation,
   Elevation,
+  elevationDark,
+  elevationLight,
+  dropDark,
+  dropLight,
+  insetDark,
+  insetLight,
   iconSize,
   lightColors,
   motion,
@@ -31,6 +36,10 @@ export interface AppTheme {
   touchTarget: number;
   motion: typeof motion;
   elevation: Record<0 | 1 | 2 | 3, Elevation>;
+  /** Pressed-in soft surface shadow. */
+  inset: string;
+  /** Drop shadow for coloured objects such as covers and shelves. */
+  drop: string;
 }
 
 const ThemeContext = createContext<AppTheme | null>(null);
@@ -57,9 +66,9 @@ export function ThemeProvider({ children, initial = 'system' }: { children: Reac
       iconSize,
       touchTarget,
       motion,
-      elevation: mode === 'dark'
-        ? { 0: elevation[0], 1: { ...elevation[1], shadowOpacity: 0 }, 2: { ...elevation[2], shadowOpacity: 0 }, 3: { ...elevation[3], shadowOpacity: 0 } }
-        : elevation,
+      elevation: mode === 'dark' ? elevationDark : elevationLight,
+      inset: mode === 'dark' ? insetDark : insetLight,
+      drop: mode === 'dark' ? dropDark : dropLight,
     }),
     [mode, preference],
   );

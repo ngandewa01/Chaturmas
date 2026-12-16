@@ -31,7 +31,7 @@ export function SegmentedControl<T extends string>({
   role?: 'radio' | 'tab';
   haptics?: 'selection' | 'none';
 }) {
-  const { colors, radius, space, touchTarget, motion } = useAppTheme();
+  const { colors, radius, space, touchTarget, motion, inset, elevation } = useAppTheme();
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const index = Math.max(0, options.findIndex((o) => o.value === value));
@@ -54,7 +54,7 @@ export function SegmentedControl<T extends string>({
       accessibilityRole={role === 'tab' ? 'tablist' : 'radiogroup'}
       accessibilityLabel={label}
       onLayout={onLayout}
-      style={{ flexDirection: 'row', backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: 4, overflow: 'hidden' }}
+      style={{ flexDirection: 'row', backgroundColor: colors.surface, boxShadow: inset, borderRadius: radius.md, padding: 4, overflow: 'hidden' }}
     >
       {width > 0 && segment > 0 ? (
         <Animated.View
@@ -68,6 +68,7 @@ export function SegmentedControl<T extends string>({
               width: segment,
               borderRadius: radius.sm,
               backgroundColor: role === 'tab' ? colors.primary : colors.surface,
+              boxShadow: elevation[1].boxShadow,
             },
             thumb,
           ]}

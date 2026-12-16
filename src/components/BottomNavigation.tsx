@@ -22,7 +22,7 @@ export interface NavItem {
  * the label turns to full text colour, and a selection haptic fires on change.
  */
 export function BottomNavigation({ items }: { items: NavItem[] }) {
-  const { colors, space, elevation, iconSize, typography, radius, motion } = useAppTheme();
+  const { colors, space, elevation, iconSize, typography, radius, motion, inset } = useAppTheme();
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const count = Math.max(items.length, 1);
@@ -42,14 +42,14 @@ export function BottomNavigation({ items }: { items: NavItem[] }) {
     <View
       accessibilityRole="tablist"
       onLayout={onLayout}
-      style={[styles.bar, { backgroundColor: colors.surface, borderTopColor: colors.border, paddingBottom: space.xs, ...elevation[1] }]}
+      style={[styles.bar, { backgroundColor: colors.surface, paddingBottom: space.xs, ...elevation[2] }]}
     >
       {cell > 0 ? (
         <Animated.View
           pointerEvents="none"
           style={[
             styles.pill,
-            { width: cell - 12, left: 6, top: 6, bottom: 6, borderRadius: radius.lg, backgroundColor: colors.surfaceMuted },
+            { width: cell - 12, left: 6, top: 6, bottom: 6, borderRadius: radius.lg, backgroundColor: colors.surface, boxShadow: inset },
             pill,
           ]}
         />
@@ -87,7 +87,7 @@ export function BottomNavigation({ items }: { items: NavItem[] }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, overflow: 'hidden' },
+  bar: { flexDirection: 'row', paddingTop: 8 },
   pill: { position: 'absolute' },
   tab: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center' },
 });

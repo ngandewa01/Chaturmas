@@ -9,14 +9,16 @@ import { useAppTheme } from '@/theme/ThemeProvider';
 export interface ShelfBook {
   id: string;
   title: string;
-  progress: number; // 0..1
-  tone: 'royal' | 'green';
+  /** Cover colour, from coverColors in the theme tokens. */
+  color: string;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
+  progress?: number; // 0..1, books only
   onOpen: () => void;
 }
 
-/** Placeholder cover size (3:4). Generated in-app, never real book artwork. */
-const COVER_W = 96;
-const COVER_H = 128;
+/** Generated cover size. Covers are drawn in-app, never real book artwork. */
+const COVER_W = 104;
+const COVER_H = 144;
 const GAP = 16;
 /** The acrylic plank covers the lower part of each cover, as books stand in a shelf lip. */
 const PLANK_H = 48;
@@ -30,20 +32,23 @@ export function Bookshelf({
   title,
   books,
   emptySlots = 0,
-  tone = 'gold',
+  tone = 'orange',
+  countLabel,
 }: {
   title: string;
   books: ShelfBook[];
   emptySlots?: number;
-  tone?: 'gold' | 'blue';
+  tone?: 'orange' | 'blue';
+  /** Overrides the default book count, e.g. for a shelf of sections. */
+  countLabel?: string;
 }) {
-  const { colors, space, radius, elevation } = useAppTheme();
+  const { colors, space, radius, drop } = useAppTheme();
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const [x, setX] = useState(0);
   const [viewW, setViewW] = useState(0);
   const [contentW, setContentW] = useState(0);
 
-  const countLabel = books.length === 1 ? '1 पुस्तक' : `${books.length} पुस्तके`;
+  const count = countLabel ?? (books.length === 1 ? '1 पुस्तक' : `${books.length} पुस्तके`);
   const slots = [
     ...books.map((b) => ({ kind: 'book' as const, book: b })),
     ...Array.from({ length: emptySlots }, () => ({ kind: 'empty' as const })),
@@ -62,13 +67,13 @@ export function Bookshelf({
   };
   // Updated when a scroll settles, not per frame.
   const onSettle = (e: NativeSyntheticEvent<NativeScrollEvent>) => setX(e.nativeEvent.contentOffset.x);
-  const plankColor = tone === 'blue' ? colors.shelfBlue : colors.shelfGold;
+  const plankColor = tone === 'blue' ? colors.shelfBlue : colors.shelfOrange;
 
   return (
-    <View style={{ marginBottom: space.xl }} accessibilityLabel={`${title}, ${countLabel}`}>
+    <View style={{ marginBottom: space.xl }} accessibilityLabel={`${title}, ${count}`}>
       <View style={styles.header}>
         <AppText variant="heading" style={styles.title}>{title}</AppText>
-        <AppText variant="caption" color="textSecondary">{countLabel}</AppText>
+        <AppText variant="caption" color="textSecondary">{count}</AppText>
         {showArrows ? (
           <>
             <Chevron icon="chevron-back" label="मागील पुस्तके" disabled={!canPrev} onPress={() => scrollTo(x - step)} />
@@ -88,7 +93,9 @@ export function Bookshelf({
           onContentSizeChange={(w) => setContentW(w)}
           onMomentumScrollEnd={onSettle}
           onScrollEndDrag={onSettle}
-          contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: PLANK_LIFT, gap: GAP }}
+          // Bleed to the screen edge so cover shadows are clipped off-screen, not at the page margin.
+          style={{ marginHorizontal: -space.md }}
+          contentContainerStyle={{ paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: PLANK_LIFT, gap: GAP }}
         >
           {slots.map((slot, i) =>
             slot.kind === 'book' ? (
@@ -108,8 +115,7 @@ export function Bookshelf({
           style={[
             styles.plank,
             { left: space.xs, right: space.xs, backgroundColor: plankColor, borderRadius: radius.md },
-            // Soft tinted shadow on iOS and web; Android elevation draws a hard outline under translucent views.
-            { ...elevation[2], elevation: 0 },
+            { boxShadow: drop },
           ]}
         >
           <View style={[styles.gloss, { backgroundColor: colors.shelfGloss, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md }]} />
@@ -139,25 +145,21 @@ function Chevron({ icon, label, disabled, onPress }: { icon: 'chevron-back' | 'c
 }
 
 function Cover({ book }: { book: ShelfBook }) {
-  const { colors, space, radius, elevation } = useAppTheme();
-  const background = book.tone === 'green' ? colors.templeGreen : colors.primary;
-  const pct = Math.round(book.progress * 100);
+  const { colors, space, radius, drop, iconSize } = useAppTheme();
+  const label = book.progress === undefined ? book.title : `${book.title}, ${Math.round(book.progress * 100)}% वाचून झाले`;
 
   return (
-    <PressableScale
-      haptics="light"
-      onPress={book.onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`${book.title}, ${pct}% वाचून झाले`}
-    >
+    <PressableScale haptics="light" onPress={book.onOpen} accessibilityRole="button" accessibilityLabel={label}>
       <View
         style={[
           styles.cover,
-          { width: COVER_W, height: COVER_H, backgroundColor: background, borderRadius: space.xxs, paddingTop: space.md, paddingHorizontal: space.sm },
-          elevation[2],
+          { width: COVER_W, height: COVER_H, backgroundColor: book.color, borderRadius: space.xxs, paddingTop: space.md, paddingHorizontal: space.sm, gap: space.xs },
+          { boxShadow: drop },
         ]}
       >
         <View style={[styles.coverFrame, { borderColor: colors.accent, borderRadius: radius.sm / 2 }]} />
+        <View style={[styles.spineShade, { backgroundColor: 'rgba(0, 0, 0, 0.18)' }]} />
+        {book.icon ? <Ionicons name={book.icon} size={iconSize.lg} color={colors.accent} accessibilityElementsHidden /> : null}
         <AppText variant="label" color="textOnPrimary" align="center" numberOfLines={3}>{book.title}</AppText>
       </View>
     </PressableScale>
@@ -185,5 +187,7 @@ const styles = StyleSheet.create({
   screw: { position: 'absolute', top: PLANK_H / 2 - 4, width: 8, height: 8, borderRadius: 4 },
   cover: { overflow: 'hidden', alignItems: 'center' },
   coverFrame: { position: 'absolute', top: 6, bottom: 6, left: 6, right: 6, borderWidth: 1 },
+  // A darker strip at the left edge reads as the book's spine hinge.
+  spineShade: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 6 },
   empty: { borderWidth: 1, borderStyle: 'dashed', alignItems: 'center' },
 });

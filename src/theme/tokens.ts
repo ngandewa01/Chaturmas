@@ -23,8 +23,8 @@ export interface ColorTokens {
   error: string;
   border: string; // derived: hairline
   overlay: string;
-  shelfGold: string; // translucent acrylic shelf, gold
-  shelfBlue: string; // translucent acrylic shelf, royal blue (derived, softened)
+  shelfOrange: string; // translucent acrylic shelf, orange (from the reference)
+  shelfBlue: string; // translucent acrylic shelf, sky blue (from the reference)
   shelfGloss: string; // top highlight on a shelf
   shelfScrew: string; // screw heads at shelf ends
 }
@@ -35,18 +35,19 @@ export const lightColors: ColorTokens = {
   accent: '#D6AE65',
   accentDark: '#B68A42',
   accentText: '#7A5A1E',
-  background: '#FFF9EF',
-  surface: '#FFFFFF',
-  surfaceMuted: '#F3EBDD',
+  // Soft UI: cards share the page colour and are shaped by light and shadow, not borders.
+  background: '#EFE9DF',
+  surface: '#EFE9DF',
+  surfaceMuted: '#E6DFD3',
   text: '#302A26',
-  textSecondary: '#756B61',
+  textSecondary: '#655B51',
   textOnPrimary: '#FFF9EF',
   templeGreen: '#526F59',
-  error: '#B54747',
+  error: '#A33D3D',
   border: '#E2D6C0',
   overlay: 'rgba(23, 45, 89, 0.45)',
-  shelfGold: 'rgba(214, 174, 101, 0.82)',
-  shelfBlue: 'rgba(84, 122, 190, 0.78)',
+  shelfOrange: 'rgba(247, 166, 64, 0.82)',
+  shelfBlue: 'rgba(86, 170, 240, 0.8)',
   shelfGloss: 'rgba(255, 255, 255, 0.38)',
   shelfScrew: 'rgba(255, 255, 255, 0.85)',
 };
@@ -57,9 +58,9 @@ export const darkColors: ColorTokens = {
   accent: '#D6AE65',
   accentDark: '#E7C487',
   accentText: '#E7C487',
-  background: '#0F1A33',
-  surface: '#172545',
-  surfaceMuted: '#1E2F55',
+  background: '#18233F',
+  surface: '#18233F',
+  surfaceMuted: '#121B33',
   text: '#F3EBDD',
   textSecondary: '#B9B0A3',
   textOnPrimary: '#FFF9EF',
@@ -68,8 +69,8 @@ export const darkColors: ColorTokens = {
   border: '#33466E',
   overlay: 'rgba(0, 0, 0, 0.6)',
   // Dark: lower alpha and softer hue so the acrylic doesn't glow.
-  shelfGold: 'rgba(231, 196, 135, 0.72)',
-  shelfBlue: 'rgba(120, 150, 205, 0.55)',
+  shelfOrange: 'rgba(240, 170, 90, 0.7)',
+  shelfBlue: 'rgba(110, 175, 235, 0.62)',
   shelfGloss: 'rgba(255, 255, 255, 0.14)',
   shelfScrew: 'rgba(255, 255, 255, 0.5)',
 };
@@ -160,12 +161,34 @@ export interface Elevation {
   shadowOpacity: number;
   shadowRadius: number;
   elevation: number;
+  /** Soft UI: a dark shadow below-right and a light one above-left (boxShadow works on iOS, Android and web). */
+  boxShadow: string;
 }
 
-/** Shadows are tinted, never black. Dark theme shows elevation with surfaces instead. */
-export const elevation: Record<0 | 1 | 2 | 3, Elevation> = {
-  0: { shadowColor: '#0F1E4A', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
-  1: { shadowColor: '#0F1E4A', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
-  2: { shadowColor: '#0F1E4A', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 4 },
-  3: { shadowColor: '#0F1E4A', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.08, shadowRadius: 32, elevation: 8 },
+const none = { shadowColor: 'transparent', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 0, elevation: 0 };
+
+/** Soft (neumorphic) elevation. Higher = further offset and wider blur, never darker. */
+export const elevationLight: Record<0 | 1 | 2 | 3, Elevation> = {
+  0: { ...none, boxShadow: 'none' },
+  1: { ...none, boxShadow: '4px 4px 10px rgba(160, 144, 122, 0.38), -4px -4px 10px rgba(255, 255, 255, 0.9)' },
+  2: { ...none, boxShadow: '8px 8px 18px rgba(160, 144, 122, 0.4), -8px -8px 18px rgba(255, 255, 255, 0.9)' },
+  3: { ...none, boxShadow: '12px 12px 28px rgba(160, 144, 122, 0.42), -10px -10px 24px rgba(255, 255, 255, 0.9)' },
 };
+
+export const elevationDark: Record<0 | 1 | 2 | 3, Elevation> = {
+  0: { ...none, boxShadow: 'none' },
+  1: { ...none, boxShadow: '4px 4px 10px rgba(4, 8, 20, 0.55), -4px -4px 10px rgba(255, 255, 255, 0.04)' },
+  2: { ...none, boxShadow: '8px 8px 18px rgba(4, 8, 20, 0.6), -8px -8px 18px rgba(255, 255, 255, 0.05)' },
+  3: { ...none, boxShadow: '12px 12px 28px rgba(4, 8, 20, 0.6), -10px -10px 24px rgba(255, 255, 255, 0.05)' },
+};
+
+/** Pressed-in soft surface: search fields, tracks, the selected tab well. */
+export const insetLight = 'inset 3px 3px 7px rgba(160, 144, 122, 0.4), inset -3px -3px 7px rgba(255, 255, 255, 0.9)';
+export const insetDark = 'inset 3px 3px 7px rgba(4, 8, 20, 0.6), inset -3px -3px 7px rgba(255, 255, 255, 0.05)';
+
+/** Soft drop shadow for coloured objects (covers, acrylic shelves): contact + ambient, no light side. */
+export const dropLight = '0px 2px 4px rgba(60, 40, 20, 0.14), 0px 12px 24px rgba(60, 40, 20, 0.18)';
+export const dropDark = '0px 2px 4px rgba(0, 0, 0, 0.35), 0px 12px 24px rgba(0, 0, 0, 0.4)';
+
+/** Cover colours for generated placeholder covers (ivory text passes 4.5:1 on each). */
+export const coverColors = ['#172D59', '#A24E2B', '#526F59', '#6E2C3E', '#7A5E26', '#2E5E73'] as const;

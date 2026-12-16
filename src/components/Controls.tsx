@@ -43,9 +43,9 @@ export function ReadingProgress({ value, label, compact = false }: { value: numb
 
 /** Search field with an accessible label and a clear action. */
 export function SearchBar({ value, onChangeText, placeholder = 'शोधा', onSubmit }: { value: string; onChangeText: (v: string) => void; placeholder?: string; onSubmit?: () => void }) {
-  const { colors, radius, space, touchTarget, iconSize, typography } = useAppTheme();
+  const { colors, radius, space, touchTarget, iconSize, typography, inset } = useAppTheme();
   return (
-    <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: touchTarget }]}>
+    <View style={[styles.search, { backgroundColor: colors.surface, boxShadow: inset, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: touchTarget }]}>
       <Ionicons name="search" size={iconSize.md} color={colors.textSecondary} accessibilityElementsHidden />
       <TextInput
         accessibilityLabel="शोध"
@@ -149,5 +149,5 @@ export function ThemeSelector({ value, onChange }: { value: ThemePreference; onC
 }
 
 const styles = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
+  search: { flexDirection: 'row', alignItems: 'center' },
 });

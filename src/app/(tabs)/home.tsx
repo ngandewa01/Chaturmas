@@ -80,7 +80,7 @@ export default function HomeScreen() {
                 haptics="light"
                 accessibilityRole="button"
                 accessibilityLabel={`${m.title}. ${m.subtitle}`}
-                style={[styles.tile, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.md, borderColor: colors.border, ...elevation[1] }]}
+                style={[styles.tile, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.md, ...elevation[1] }]}
               >
                 <Ionicons name={m.icon} size={24} color={colors.primary} accessibilityElementsHidden />
                 <AppText variant="label" style={{ marginTop: space.sm }} numberOfLines={2}>{m.title}</AppText>
@@ -104,6 +104,6 @@ const styles = StyleSheet.create({
   frame: { width: '100%', minHeight: 160, borderWidth: 2, alignItems: 'center', justifyContent: 'center', padding: 16 },
   innerFrame: { position: 'absolute', top: 8, bottom: 8, left: 8, right: 8, borderWidth: StyleSheet.hairlineWidth, opacity: 0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  tile: { width: '100%', minHeight: 96, borderWidth: StyleSheet.hairlineWidth },
+  tile: { width: '100%', minHeight: 96 },
   tileWrap: { width: '48%', marginBottom: 12 },
 });

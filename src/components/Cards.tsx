@@ -27,7 +27,7 @@ export function ContentCard({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
-      style={[styles.card, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.md, borderColor: colors.border, ...elevation[1] }]}
+      style={[styles.card, { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.md, ...elevation[1] }]}
     >
       <View style={styles.row}>
         {icon ? (
@@ -91,7 +91,7 @@ export function BookCard({ title, subtitle, progress, pages, onPress }: { title:
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth },
+  card: {},
   row: { flexDirection: 'row', alignItems: 'center' },
   iconBox: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   devotional: { flexDirection: 'row', overflow: 'hidden' },
