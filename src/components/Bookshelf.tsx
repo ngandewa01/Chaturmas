@@ -1,5 +1,6 @@
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
 import { PressableScale } from './PressableScale';
 import { Reveal } from './Motion';
@@ -16,30 +17,78 @@ export interface ShelfBook {
 /** Placeholder cover size (3:4). Generated in-app, never real book artwork. */
 const COVER_W = 96;
 const COVER_H = 128;
+const GAP = 16;
+/** The acrylic plank covers the lower part of each cover, as books stand in a shelf lip. */
+const PLANK_H = 48;
+const PLANK_LIFT = 8; // cover bottoms sit this far above the plank's bottom edge
 
 /**
- * One category shelf: a heading with a book count, then front-facing covers standing on a plank.
- * Empty slots show where future volumes will go. Scrolls horizontally when there are many books.
+ * One category shelf: heading, book count and scroll arrows, then front-facing covers
+ * standing in a translucent coloured acrylic shelf. Empty slots mark future volumes.
  */
-export function Bookshelf({ title, books, emptySlots = 0 }: { title: string; books: ShelfBook[]; emptySlots?: number }) {
+export function Bookshelf({
+  title,
+  books,
+  emptySlots = 0,
+  tone = 'gold',
+}: {
+  title: string;
+  books: ShelfBook[];
+  emptySlots?: number;
+  tone?: 'gold' | 'blue';
+}) {
   const { colors, space, radius, elevation } = useAppTheme();
+  const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const [x, setX] = useState(0);
+  const [viewW, setViewW] = useState(0);
+  const [contentW, setContentW] = useState(0);
+
   const countLabel = books.length === 1 ? '1 पुस्तक' : `${books.length} पुस्तके`;
   const slots = [
     ...books.map((b) => ({ kind: 'book' as const, book: b })),
     ...Array.from({ length: emptySlots }, () => ({ kind: 'empty' as const })),
   ];
+  const step = (COVER_W + GAP) * 2;
+  const maxX = Math.max(0, contentW - viewW);
+  const canPrev = x > 4;
+  const canNext = x < maxX - 4;
+  // Arrows only when at least half a cover is out of view.
+  const showArrows = maxX > COVER_W / 2;
+
+  const scrollTo = (target: number) => {
+    const next = Math.min(maxX, Math.max(0, target));
+    scrollRef.current?.scrollTo({ x: next, animated: true });
+    setX(next);
+  };
+  // Updated when a scroll settles, not per frame.
+  const onSettle = (e: NativeSyntheticEvent<NativeScrollEvent>) => setX(e.nativeEvent.contentOffset.x);
+  const plankColor = tone === 'blue' ? colors.shelfBlue : colors.shelfGold;
 
   return (
-    <View style={{ marginBottom: space.lg }} accessibilityLabel={`${title}, ${countLabel}`}>
+    <View style={{ marginBottom: space.xl }} accessibilityLabel={`${title}, ${countLabel}`}>
       <View style={styles.header}>
-        <AppText variant="heading">{title}</AppText>
+        <AppText variant="heading" style={styles.title}>{title}</AppText>
         <AppText variant="caption" color="textSecondary">{countLabel}</AppText>
+        {showArrows ? (
+          <>
+            <Chevron icon="chevron-back" label="मागील पुस्तके" disabled={!canPrev} onPress={() => scrollTo(x - step)} />
+            <Chevron icon="chevron-forward" label="पुढील पुस्तके" disabled={!canNext} onPress={() => scrollTo(x + step)} />
+          </>
+        ) : null}
       </View>
-      <View style={{ marginTop: space.xs }}>
+
+      <View>
         <ScrollView
+          ref={scrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: space.md, paddingTop: space.md, alignItems: 'flex-end', gap: space.md }}
+          snapToInterval={COVER_W + GAP}
+          decelerationRate="fast"
+          onLayout={(e: LayoutChangeEvent) => setViewW(e.nativeEvent.layout.width)}
+          onContentSizeChange={(w) => setContentW(w)}
+          onMomentumScrollEnd={onSettle}
+          onScrollEndDrag={onSettle}
+          contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: PLANK_LIFT, gap: GAP }}
         >
           {slots.map((slot, i) =>
             slot.kind === 'book' ? (
@@ -53,15 +102,39 @@ export function Bookshelf({ title, books, emptySlots = 0 }: { title: string; boo
             ),
           )}
         </ScrollView>
+
+        {/* Acrylic plank: drawn over the covers' lower edge; touches pass through to the covers. */}
         <View
           style={[
             styles.plank,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.border, borderRadius: radius.sm, marginHorizontal: space.xs },
-            elevation[1],
+            { left: space.xs, right: space.xs, backgroundColor: plankColor, borderRadius: radius.md },
+            // Soft tinted shadow on iOS and web; Android elevation draws a hard outline under translucent views.
+            { ...elevation[2], elevation: 0 },
           ]}
-        />
+        >
+          <View style={[styles.gloss, { backgroundColor: colors.shelfGloss, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md }]} />
+          <View style={[styles.screw, { left: space.sm, backgroundColor: colors.shelfScrew }]} />
+          <View style={[styles.screw, { right: space.sm, backgroundColor: colors.shelfScrew }]} />
+        </View>
       </View>
     </View>
+  );
+}
+
+function Chevron({ icon, label, disabled, onPress }: { icon: 'chevron-back' | 'chevron-forward'; label: string; disabled: boolean; onPress: () => void }) {
+  const { colors, touchTarget, iconSize } = useAppTheme();
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={disabled}
+      haptics="selection"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={{ width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.35 : 1 }}
+    >
+      <Ionicons name={icon} size={iconSize.sm} color={colors.textSecondary} accessibilityElementsHidden />
+    </PressableScale>
   );
 }
 
@@ -77,22 +150,27 @@ function Cover({ book }: { book: ShelfBook }) {
       accessibilityRole="button"
       accessibilityLabel={`${book.title}, ${pct}% वाचून झाले`}
     >
-      <View style={[styles.cover, { width: COVER_W, height: COVER_H, backgroundColor: background, borderRadius: radius.sm, padding: space.md }, elevation[1]]}>
-        <View style={[styles.coverFrame, { borderColor: colors.accent, borderRadius: radius.sm }]} />
-        <AppText variant="label" color="textOnPrimary" align="center" numberOfLines={4}>{book.title}</AppText>
-        <View style={[styles.coverProgress, { width: `${Math.max(4, pct)}%`, backgroundColor: colors.accent }]} />
+      <View
+        style={[
+          styles.cover,
+          { width: COVER_W, height: COVER_H, backgroundColor: background, borderRadius: space.xxs, paddingTop: space.md, paddingHorizontal: space.sm },
+          elevation[2],
+        ]}
+      >
+        <View style={[styles.coverFrame, { borderColor: colors.accent, borderRadius: radius.sm / 2 }]} />
+        <AppText variant="label" color="textOnPrimary" align="center" numberOfLines={3}>{book.title}</AppText>
       </View>
     </PressableScale>
   );
 }
 
 function EmptySlot() {
-  const { colors, radius, space } = useAppTheme();
+  const { colors, space } = useAppTheme();
   return (
     <View
       accessible
-      accessibilityLabel="रिकामी जागा"
-      style={[styles.empty, { width: COVER_W, height: COVER_H, borderColor: colors.border, borderRadius: radius.sm, padding: space.xs }]}
+      accessibilityLabel="रिकामी जागा, लवकरच"
+      style={[styles.empty, { width: COVER_W, height: COVER_H, borderColor: colors.border, borderRadius: space.xxs, paddingTop: space.lg }]}
     >
       <AppText variant="caption" color="textSecondary" align="center">लवकरच</AppText>
     </View>
@@ -100,10 +178,12 @@ function EmptySlot() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  plank: { height: 8, borderWidth: StyleSheet.hairlineWidth },
-  cover: { justifyContent: 'center', overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
+  title: { flex: 1 },
+  plank: { position: 'absolute', bottom: 0, height: PLANK_H, pointerEvents: 'none', overflow: 'visible' },
+  gloss: { position: 'absolute', top: 0, left: 0, right: 0, height: 4 },
+  screw: { position: 'absolute', top: PLANK_H / 2 - 4, width: 8, height: 8, borderRadius: 4 },
+  cover: { overflow: 'hidden', alignItems: 'center' },
   coverFrame: { position: 'absolute', top: 6, bottom: 6, left: 6, right: 6, borderWidth: 1 },
-  coverProgress: { position: 'absolute', bottom: 0, left: 0, height: 4 },
-  empty: { borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  empty: { borderWidth: 1, borderStyle: 'dashed', alignItems: 'center' },
 });

@@ -2,7 +2,7 @@ import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText } from '@/components/AppText';
-import { AppHeader, ScreenContainer, SectionHeader } from '@/components/Layout';
+import { ScreenContainer, SectionHeader } from '@/components/Layout';
 import { BookCard, ContentCard } from '@/components/Cards';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { Bookshelf } from '@/components/Bookshelf';
@@ -14,11 +14,17 @@ export default function LibraryScreen() {
   const { space } = useAppTheme();
   return (
     <ScreenContainer>
-      <AppHeader title="ग्रंथ" subtitle="संपूर्ण चातुर्मास" />
       <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: space.xxl }}>
         <Reveal index={0}>
-          <SectionHeader title="माझे कपाट" />
+          {/* Hero title, in the spirit of the reference: a small kicker over a large serif word. */}
+          <View accessible accessibilityRole="header" accessibilityLabel="माझे कपाट, ग्रंथ" style={{ alignItems: 'center', marginTop: space.lg, marginBottom: space.lg }}>
+            <AppText variant="label" color="textSecondary">माझे कपाट</AppText>
+            <AppText variant="display" style={{ fontSize: 48, lineHeight: 80 }}>ग्रंथ</AppText>
+          </View>
+        </Reveal>
+        <Reveal index={1}>
           <Bookshelf
+            tone="gold"
             title="चातुर्मास"
             books={LIBRARY_ENTRIES.map((b) => ({
               id: b.id,
@@ -29,7 +35,7 @@ export default function LibraryScreen() {
             }))}
             emptySlots={2}
           />
-          <Bookshelf title="इतर ग्रंथ" books={[]} emptySlots={3} />
+          <Bookshelf title="इतर ग्रंथ" tone="blue" books={[]} emptySlots={3} />
         </Reveal>
 
         <Reveal index={2}>

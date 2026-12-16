@@ -23,6 +23,10 @@ export interface ColorTokens {
   error: string;
   border: string; // derived: hairline
   overlay: string;
+  shelfGold: string; // translucent acrylic shelf, gold
+  shelfBlue: string; // translucent acrylic shelf, royal blue (derived, softened)
+  shelfGloss: string; // top highlight on a shelf
+  shelfScrew: string; // screw heads at shelf ends
 }
 
 export const lightColors: ColorTokens = {
@@ -41,6 +45,10 @@ export const lightColors: ColorTokens = {
   error: '#B54747',
   border: '#E2D6C0',
   overlay: 'rgba(23, 45, 89, 0.45)',
+  shelfGold: 'rgba(214, 174, 101, 0.82)',
+  shelfBlue: 'rgba(84, 122, 190, 0.78)',
+  shelfGloss: 'rgba(255, 255, 255, 0.38)',
+  shelfScrew: 'rgba(255, 255, 255, 0.85)',
 };
 
 export const darkColors: ColorTokens = {
@@ -59,6 +67,11 @@ export const darkColors: ColorTokens = {
   error: '#E07A7A',
   border: '#33466E',
   overlay: 'rgba(0, 0, 0, 0.6)',
+  // Dark: lower alpha and softer hue so the acrylic doesn't glow.
+  shelfGold: 'rgba(231, 196, 135, 0.72)',
+  shelfBlue: 'rgba(120, 150, 205, 0.55)',
+  shelfGloss: 'rgba(255, 255, 255, 0.14)',
+  shelfScrew: 'rgba(255, 255, 255, 0.5)',
 };
 
 /** Font family names registered by @expo-google-fonts in app/_layout.tsx. */
