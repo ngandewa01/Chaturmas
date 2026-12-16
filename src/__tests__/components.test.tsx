@@ -52,6 +52,15 @@ describe('buttons', () => {
     fireEvent.press(q.getByRole('button', { name: 'बंद करा' }));
     expect(onPress).toHaveBeenCalled();
   });
+
+  it('disabled IconButton (no previous page) does not fire and is announced as unavailable', async () => {
+    const onPress = jest.fn();
+    await wrap(<IconButton icon="chevron-back" label="मागील पान" onPress={onPress} disabled />);
+    const button = q.getByRole('button', { name: 'मागील पान' });
+    expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
 });
 
 describe('controls', () => {

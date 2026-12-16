@@ -127,11 +127,11 @@ export default function ReaderScreen() {
       </View>
 
       <View style={[styles.footer, { paddingHorizontal: space.md, paddingBottom: space.xs }]}>
-        <IconButton icon="chevron-back" label="मागील पान" onPress={isBook ? turn.prev : scroll.prev} testID="prev-page" />
+        <IconButton icon="chevron-back" label="मागील पान" onPress={isBook ? turn.prev : scroll.prev} disabled={page === 0} testID="prev-page" />
         <View style={{ flex: 1, paddingHorizontal: space.sm }}>
           <ReadingProgress value={(page + 1) / PAGE_COUNT} label="वाचन प्रगती" compact />
         </View>
-        <IconButton icon="chevron-forward" label="पुढील पान" onPress={isBook ? turn.next : scroll.next} testID="next-page" />
+        <IconButton icon="chevron-forward" label="पुढील पान" onPress={isBook ? turn.next : scroll.next} disabled={page === PAGE_COUNT - 1} testID="next-page" />
       </View>
     </ScreenContainer>
   );

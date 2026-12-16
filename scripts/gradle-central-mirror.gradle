@@ -1,0 +1,15 @@
+// Optional, for build machines where Maven Central (repo.maven.apache.org) rate-limits requests:
+// sends those downloads to Google's official Maven Central mirror instead.
+// Use: GRADLE_ARGS="-I $PWD/scripts/gradle-central-mirror.gradle" scripts/apk-test-build.sh build
+def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def fix = { RepositoryHandler repos ->
+  repos.withType(MavenArtifactRepository).configureEach { r ->
+    def u = r.url.toString()
+    if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) r.url = MIRROR
+  }
+  def m = repos.maven { url = MIRROR; name = 'CentralMirror' }
+  repos.remove(m)
+  repos.addFirst(m)
+}
+beforeSettings { s -> def pm = s.pluginManagement.repositories; if (pm.isEmpty()) pm.gradlePluginPortal(); fix(pm); fix(s.dependencyResolutionManagement.repositories) }
+allprojects { p -> fix(p.buildscript.repositories); fix(p.repositories) }
