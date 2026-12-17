@@ -116,6 +116,7 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
   const [size, setSize] = useState<PageSize>({ w: screenW, h: screenH }); // corrected on layout
   const p = useSharedValue(0); // how far the leaf has turned: 0 flat, 1 off the left edge
   const grab = useSharedValue(1); // where the page was taken, as a fraction of its height (0 top, 1 bottom)
+  const lean = useSharedValue(0); // finger's vertical movement as a fraction of the height: leans the fold
   const height = useSharedValue(1);
   const dir = useSharedValue(0); // 1 forward, -1 back, PENDING direction not yet known, 0 no drag
   const width = useSharedValue(1);
@@ -218,7 +219,7 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
   const pan = usePanGesture({
     enabled: swipeEnabled,
     activeOffsetX: [-12, 12],
-    failOffsetY: [-12, 12], // vertical drags stay with the page's own scrolling
+    failOffsetY: [-28, 28], // mostly vertical drags stay with the page's own scrolling; a thumb's diagonal swipe still turns
     onActivate: () => {
       'worklet';
       // The direction is decided on the first movement: translation can still be 0 at activation.
@@ -237,12 +238,14 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
         dir.set(d);
         // Lift from where the finger came down, anywhere on the page.
         grab.set(Math.min(1, Math.max(0, (e.y - e.translationY) / height.get())));
+        lean.set(0);
         p.set(d === 1 ? 0 : 1);
         scheduleOnRN(beginDrag, d);
       }
       if (d === 0) return;
       const w = width.get();
       p.set(turnProgress(d === 1 ? 1 : -1, e.translationX, w));
+      lean.set(Math.min(0.35, Math.max(-0.35, e.translationY / Math.max(1, height.get()))));
     },
     onDeactivate: (e) => {
       'worklet';
@@ -265,7 +268,7 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
     },
   });
 
-  return { page, base, leaf, p, grab, height, size, setSize, next, prev, jumpTo, pan, width };
+  return { page, base, leaf, p, grab, lean, height, size, setSize, next, prev, jumpTo, pan, width };
 }
 
 /**
@@ -285,7 +288,7 @@ export function PageTurnView({
   paper: string;
   renderPage: (index: number, minHeight?: number) => React.ReactNode;
 }) {
-  const { width, height, base, leaf, size, setSize, p, grab } = turn;
+  const { width, height, base, leaf, size, setSize, p, grab, lean } = turn;
   const flat = useSharedValue(0);
   const shown = leaf === null ? [base] : [base, leaf].sort((a, b) => a - b);
   return (
@@ -306,6 +309,7 @@ export function PageTurnView({
               <PageFold
                 p={turning ? p : flat}
                 grab={grab}
+                lean={lean}
                 size={size}
                 paper={paper}
                 page={renderPage(index)}

@@ -177,6 +177,12 @@ describe('page fold geometry', () => {
     expect(foldPose(0.4, W, H, 1).phi).toBeGreaterThan(foldPose(0.4, W, H, 0.75).phi);
   });
 
+  it('leans with the finger: up and down tilt a mid-height fold opposite ways, and it ends vertical', () => {
+    expect(foldPose(0.4, W, H, 0.5, 0.2).phi).toBeLessThan(0);
+    expect(foldPose(0.4, W, H, 0.5, -0.2).phi).toBeGreaterThan(0);
+    expect(foldPose(1, W, H, 0.5, 0.3).phi).toBeCloseTo(0);
+  });
+
   it('grows the roll from nothing so a small lift does not jump', () => {
     expect(foldPose(0, W, H, 1).u0).toBeCloseTo(0);
     expect(foldPose(0.01, W, H, 1).u0).toBeGreaterThan(-5);

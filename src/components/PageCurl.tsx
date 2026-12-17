@@ -7,19 +7,22 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
  * is pulled to a point F, the fold is the perpendicular bisector of the move, and the part of the sheet
  * beyond the fold is carried across it. Along the fold the paper does not crease but rolls round a
  * cylinder of radius ROLL_R, so the underside curves, brightens at the top of the roll and darkens as
- * it turns away, and the mirrored text is readable on it.
+ * it turns away, and the mirrored text shows faintly on it. As on a Kindle, the paper beyond the roll is
+ * not drawn lying flat: it is rolled up in the tube, so the page behind the fold stays clean.
  *
  * It needs no clip polygons. A frame is moved to the fold's midpoint M and rotated so its local +x
  * axis is the fold's normal. Overflow-hidden windows of that frame show the page: the part not yet
  * lifted (x < u0), the roll (ROLL_STRIPS thin strips, each foreshortened by cos of its angle round the
- * cylinder, x from u0 to u0 + ROLL_R) and the flat underside (a mirrored copy, x < u0).
+ * cylinder, x from u0 to u0 + ROLL_R).
  * Only transforms and two widths animate.
  */
 
 /** How far the pulled corner rises as the turn progresses, as a fraction of the page height. */
 export const LIFT = 0.16;
+/** How strongly the finger's vertical movement (as a fraction of the page height) leans the fold. */
+export const LEAN = 0.5;
 
-export const ROLL_R = 34;
+export const ROLL_R = 28;
 export const ROLL_STRIPS = 12;
 const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one strip
 
@@ -32,12 +35,12 @@ const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one s
  * the roll starts along the fold's normal: centred on the fold once the sheet is long enough, growing
  * from nothing at the start.
  */
-export function foldPose(p: number, w: number, h: number, grab: number) {
+export function foldPose(p: number, w: number, h: number, grab: number, lean = 0) {
   'worklet';
   const cy = grab * h;
   const tilt = (grab - 0.5) * 2; // -1 top, 0 middle, 1 bottom
   const fx = w - 2 * w * p;
-  const fy = cy - tilt * LIFT * h * Math.sin(Math.PI * p);
+  const fy = cy - (tilt * LIFT - lean * LEAN) * h * Math.sin(Math.PI * p);
   const dx = w - fx;
   const dy = cy - fy;
   const len = Math.hypot(dx, dy);
@@ -82,12 +85,13 @@ const STRIPS = Array.from({ length: ROLL_STRIPS }, (_, k) => {
 
 /**
  * A page that can curl. `page` is the live page (it keeps its own state and scroll), `back` is a static
- * copy used for the underside and the roll; give it only while the page is turning. With p at 0 the
+ * copy used for the roll; give it only while the page is turning. With p at 0 the
  * page lies flat, identical to a plain full-size view.
  */
 export function PageFold({
   p,
   grab,
+  lean,
   size,
   paper,
   page,
@@ -95,6 +99,7 @@ export function PageFold({
 }: {
   p: SharedValue<number>;
   grab: SharedValue<number>;
+  lean: SharedValue<number>;
   size: PageSize;
   paper: string;
   page: React.ReactNode;
@@ -104,19 +109,18 @@ export function PageFold({
   const reach = foldReach(w, h);
   // Each style reads p and grab itself: Reanimated only watches shared values a style captures directly.
   const frame = useAnimatedStyle(() => {
-    const f = foldPose(p.get(), w, h, grab.get());
+    const f = foldPose(p.get(), w, h, grab.get(), lean.get());
     return { transform: [{ translateX: f.mx }, { translateY: f.my }, { rotate: `${f.phi}rad` }] };
   });
-  const upright = useAnimatedStyle(() => ({ transform: [{ rotate: `${-foldPose(p.get(), w, h, grab.get()).phi}rad` }] }));
-  const mirrored = useAnimatedStyle(() => ({ transform: [{ scaleX: -1 }, { rotate: `${-foldPose(p.get(), w, h, grab.get()).phi}rad` }] }));
-  const place = useAnimatedStyle(() => {
-    const f = foldPose(p.get(), w, h, grab.get());
+  const upright = useAnimatedStyle(() => ({ transform: [{ rotate: `${-foldPose(p.get(), w, h, grab.get(), lean.get()).phi}rad` }] }));
+    const place = useAnimatedStyle(() => {
+    const f = foldPose(p.get(), w, h, grab.get(), lean.get());
     return { transform: [{ translateX: -f.mx }, { translateY: -f.my }] };
   });
   // The windows that end where the roll starts.
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: foldPose(p.get(), w, h, grab.get()).u0 }] }));
-  const roll = useAnimatedStyle(() => ({ transform: [{ translateX: foldPose(p.get(), w, h, grab.get()).u0 }] }));
-  const unshift = useAnimatedStyle(() => ({ transform: [{ translateX: -foldPose(p.get(), w, h, grab.get()).u0 }] }));
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: foldPose(p.get(), w, h, grab.get(), lean.get()).u0 }] }));
+  const roll = useAnimatedStyle(() => ({ transform: [{ translateX: foldPose(p.get(), w, h, grab.get(), lean.get()).u0 }] }));
+  const unshift = useAnimatedStyle(() => ({ transform: [{ translateX: -foldPose(p.get(), w, h, grab.get(), lean.get()).u0 }] }));
   const shadow = useAnimatedStyle(() => ({ opacity: foldShadow(p.get()) }));
 
   // A window's right edge is at the fold's roll start (x = 0 slid by u0), so no width ever animates.
@@ -162,22 +166,6 @@ export function PageFold({
                 </View>
               ))}
             </Animated.View>
-            {/* The flat underside: a mirrored copy, faded towards blank paper. */}
-            <Animated.View pointerEvents="none" style={[styles.half, window, slide]}>
-              <Animated.View style={[styles.anchor, unshift]}>
-                <Animated.View style={[styles.anchor, origin, mirrored]}>
-                  <Animated.View style={[styles.sheet, sheet, place]}>
-                    <Copy>{back}</Copy>
-                    <View style={[styles.underside, { backgroundColor: paper }]} />
-                  </Animated.View>
-                </Animated.View>
-              </Animated.View>
-              {/* The underside darkens towards the roll, fading with distance from the fold. */}
-              {FALLOFF.map((alpha, i) => (
-                <View key={i} style={[styles.band, { right: i * BAND, opacity: alpha }]} />
-              ))}
-              <View style={styles.crease} />
-            </Animated.View>
           </>
         ) : null}
       </Animated.View>
@@ -185,9 +173,6 @@ export function PageFold({
   );
 }
 
-const BAND = 7;
-const FALLOFF = [0.2, 0.15, 0.11, 0.08, 0.05, 0.03]; // alpha of each band, from the fold outwards
-const EDGE = 8; // keep in step with BookPage: room for the stacked page edges
 
 const styles = StyleSheet.create({
   // Zero-size, so rotating it turns about its own position.
@@ -196,7 +181,6 @@ const styles = StyleSheet.create({
   anchor: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
   sheet: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
   strip: { position: 'absolute', left: -ROLL_S / 2, width: ROLL_S, overflow: 'hidden' },
-  underside: { position: 'absolute', top: 0, left: 0, right: EDGE, bottom: EDGE, opacity: 0.8 },
   cast: { position: 'absolute', left: ROLL_R, width: 2 },
   shadow: {
     position: 'absolute',
@@ -207,6 +191,4 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.25)',
     boxShadow: '8px 0 20px 2px rgba(0, 0, 0, 0.3)',
   },
-  band: { position: 'absolute', top: 0, bottom: 0, width: BAND, backgroundColor: '#000' },
-  crease: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 1.5, backgroundColor: 'rgba(0, 0, 0, 0.16)' },
 });
