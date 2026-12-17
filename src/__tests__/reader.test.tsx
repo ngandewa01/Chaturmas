@@ -143,4 +143,14 @@ describe('text layout and settings', () => {
     expect(flat(q.getAllByTestId('page-text')[0].props.style)).toMatchObject({ fontSize: 26, lineHeight: 52 });
     jest.useRealTimers();
   });
+
+  it('gives a scrolling page room for glyphs that reach past the line end (the clipped "ही")', async () => {
+    jest.useFakeTimers();
+    const q = await open();
+    const body = q.getAllByLabelText('आधुनिक मजकूर, पान 1')[0];
+    const margin = flat(body.props.style).marginHorizontal;
+    expect(margin).toBeLessThan(0); // the clipping box is wider than the text column
+    expect(flat(body.props.contentContainerStyle).paddingHorizontal).toBe(-margin); // and the text keeps its margin
+    jest.useRealTimers();
+  });
 });

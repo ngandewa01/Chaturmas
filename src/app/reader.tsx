@@ -147,6 +147,12 @@ export default function ReaderScreen() {
 const MEASURE = 560;
 /** The chapter heading is a little larger than the text and follows the reader's text size. */
 const HEADING_SCALE = 1.25;
+/**
+ * A scrolling page clips to its own box, and Devanagari glyphs (ही, matras, conjunct ends) can reach past
+ * the advance width at the end of a line, so the last letter was cut off. The scroll view is widened by
+ * this much on each side and the same padding goes back inside it: the text keeps its margins, the ink gets room.
+ */
+const INK_OVERHANG = 8;
 
 /**
  * One page, built from its manifest blocks: a small ornament and the chapter heading on the first page of
@@ -175,7 +181,16 @@ function TextPage({
   // scroll the text while a horizontal one turns the page.
   const Body = contained ? GestureScrollView : View;
   return (
-    <Body {...(contained ? { showsVerticalScrollIndicator: false } : null)} accessibilityLabel={`आधुनिक मजकूर, पान ${index + 1}`}>
+    <Body
+      {...(contained
+        ? {
+            showsVerticalScrollIndicator: false,
+            style: { marginHorizontal: -INK_OVERHANG },
+            contentContainerStyle: { paddingHorizontal: INK_OVERHANG },
+          }
+        : null)}
+      accessibilityLabel={`आधुनिक मजकूर, पान ${index + 1}`}
+    >
       <View style={{ width: '100%', maxWidth: MEASURE, alignSelf: 'center' }}>
         {startsChapter ? (
           <>
