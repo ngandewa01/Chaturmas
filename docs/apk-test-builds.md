@@ -198,3 +198,58 @@ Do not record a result as "works" for anything you did not try.
 
 **Not covered by this build:** there is no real book text, so a page taller than the screen cannot be tested; a
 captured page does not refresh after scrolling inside it (recorded as risk R1 in `docs/M2.17-reader-audit.md`).
+
+### G. 0.2.17 physical-device results (M2.19)
+
+**Status: not yet run.** Every result below is NOT TESTED until a person has tried it on a phone. These rows were written
+without any device access and no result may be filled in from inference. Allowed results: **PASS** (personally tested,
+working), **FAIL** (tested and failed, with steps and a screenshot or recording), **NOT TESTED**, **INCONCLUSIVE**
+(attempted, unclear). A missing visible fault is not evidence of memory release: do not record a memory or
+frame-time result without a measurement.
+
+| Field | Value |
+|---|---|
+| APK | `sampurn-chaturmas-0.2.17-4eda64b.apk`, version 0.2.17, versionCode 18 |
+| Source commit | `4eda64bc1aef4328d97b63fbf8fe81705ed6510f` |
+| SHA-256 | `b04e3211593a97f0f531775beadba9d56a270a7f73e6083022250b458db38caa` |
+| Phone model | _not recorded_ |
+| Android version | _not recorded_ |
+| Installed app version (Settings, Apps) | _not recorded_ |
+| Tester and date | _not recorded_ |
+
+| # | Check | Result | Notes, steps, screenshot or recording |
+|---|---|---|---|
+| 1.1 | Installs over 0.2.16 without uninstalling | NOT TESTED | |
+| 1.2 | App launches; existing data (bookmarks, reader settings) still there | NOT TESTED | |
+| 2.1 | Repeated forward and backward turns by drag: no crash, blank page or corruption | NOT TESTED | |
+| 2.2 | Switch मूळ पाने / आधुनिक मजकूर, then turn pages again | NOT TESTED | |
+| 2.3 | Turns by gesture and by arrow buttons, mixed | NOT TESTED | |
+| 2.4 | About 30 turns: still smooth, label still "GPU curl" (a visible check only; this is not a memory measurement) | NOT TESTED | |
+| 3.1 | मूळ पाने: change zoom, then use the arrows: the curling page matches the current zoom | NOT TESTED | |
+| 3.2 | Repeat 3.1 after switching modes | NOT TESTED | |
+| 4.1 | Label reads "GPU curl" during a turn and "GPU curl ready" at rest | NOT TESTED | |
+| 4.2 | Corner lift: cone, flap narrowing to a point, curved free edge | NOT TESTED | |
+| 4.3 | Middle grab: ribbon of near-constant width during the drag | NOT TESTED | |
+| 4.4 | Shadows, flap brightness, smooth change as the finger moves between middle and corner | NOT TESTED | |
+| 4.5 | Fallback (label says "layered curl" or "capture failed"): only if it occurs; record the exact label | NOT TESTED | |
+| 5.1 | Previous / next controls | NOT TESTED | |
+| 5.2 | First page: drag right does nothing; last page: drag left does nothing | NOT TESTED | |
+| 5.3 | Rapid taps on an arrow during a turn: never skips past a page or the ends | NOT TESTED | |
+| 5.4 | Drag while the previous turn is still settling (ignored, no glitch) | NOT TESTED | |
+| 5.5 | Reduce Motion on: arrows switch pages at once; dragging still follows the finger and curls | NOT TESTED | |
+| 5.6 | Reduce Motion off: arrows animate the curl | NOT TESTED | |
+| 5.7 | Vertical scrolling (स्क्रोल layout): smooth, toolbar collapses and returns | NOT TESTED | |
+| 5.8 | Aa settings panel: opens, closes (including the back button), every control works | NOT TESTED | |
+| 5.9 | Page scrubber matches the page; arrows grey out at the ends | NOT TESTED | |
+| 5.10 | Bookmark: add, leave, return, still marked; remove | NOT TESTED | |
+
+**Known issues confirmed on a device:** none recorded (nothing has been tested).
+
+**Known issues from code review, not yet reproduced on a device** (see `docs/M2.17-reader-audit.md`): a page's captured
+image is not refreshed after scrolling inside it (R1, only matters once a page is taller than the screen); the settle
+spring's callback ignores whether it finished (R2); every rest recaptures all three pages (R3).
+
+**Follow-up recommendations:** fill in this table from a real run; if any check fails, attach a screen recording; take a
+frame-time and memory measurement on the phone (and on a low-end phone) before any performance change; turn off the
+debug label and replace the placeholder iOS bundle identifier before any release.
+
