@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import { CONE_GAMMA, ROLL_R, coneCurl, foldPose } from './curlGeometry';
+import { ROLL_R, coneCurl, foldPose } from './curlGeometry';
 
 /**
  * A page curling over, in the manner of StPageFlip (github.com/Nodlik/StPageFlip) and Kindle: a corner
@@ -31,8 +31,8 @@ const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one s
 export function curlUniforms(p: number, w: number, h: number, grab: number, lean: number) {
   'worklet';
   const c = coneCurl(p, w, h, grab, lean);
-  if (!c.ok) return { ax: 1e6, ay: 0, tx: 0, ty: -1, nx: 1, ny: 0, gamma: CONE_GAMMA, lift: 0, ok: false }; // no fold: the apex is far off the page, which stays flat
-  return { ax: c.ax, ay: c.ay, tx: c.tx, ty: c.ty, nx: c.nx, ny: c.ny, gamma: CONE_GAMMA, lift: c.lift, ok: true };
+  if (!c.ok) return { ax: 1e6, ay: 0, tx: 0, ty: -1, nx: 1, ny: 0, gamma: c.gamma, lift: 0, ok: false }; // no fold: the apex is far off the page, which stays flat
+  return { ax: c.ax, ay: c.ay, tx: c.tx, ty: c.ty, nx: c.nx, ny: c.ny, gamma: c.gamma, lift: c.lift, ok: true };
 }
 
 /** The fold's shadow fades in as the page lifts and out as it leaves. */

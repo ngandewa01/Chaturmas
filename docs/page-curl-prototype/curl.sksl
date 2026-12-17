@@ -13,7 +13,7 @@ uniform float2 t;       // unit vector from the apex along the fold, into the pa
 uniform float2 n;       // unit normal of the fold, pointing at the lifted part
 uniform float gamma;    // half-angle of the cone, radians
 uniform float3 paper;   // paper colour (for the underside)
-uniform float lift;     // 0..1: how much of the flap shows (a corner lift shows it, a mid-height drag is mostly the roll)
+uniform float lift;     // 0..1: how much of the flap shows (1: always, as on a Kindle)
 
 const float PI = 3.14159265;
 
@@ -97,5 +97,5 @@ half4 main(float2 p) {
 
   // beyond the roll: the next page, shadowed by it
   float dist = (u > 0.0) ? v - u * s / sqrt(cos(2.0 * gamma)) : v;
-  return shade(under.eval(p), 1.0 - 0.26 * exp(-dist / (ring * 2.0)));
+  return shade(under.eval(p), 1.0 - 0.14 * exp(-dist / (ring * 2.0)));
 }

@@ -13,8 +13,13 @@ export const LIFT = 0.16;
 export const LEAN = 0.5;
 export const ROLL_R = 28;
 
-/** Half-angle of the cone, in radians. Small: a slender cone, a thin roll that widens away from the apex. */
+/** Half-angle of the cone for a corner lift, in radians. Small: a slender cone, a thin roll that widens away from the apex. */
 export const CONE_GAMMA = 0.12;
+/** The roll's radius, at UREF pixels from the apex, that every lift aims for. */
+const RREF = 48;
+const UREF = 400;
+/** A middle grab is a cylinder: the cone's apex is this far off the page (a far apex is a cone that hardly widens). */
+const CYLINDER_APEX = 2500;
 
 /**
  * Where the fold sits for turn progress p (0 flat, 1 turned off the left edge) on a w x h page, when the
@@ -72,14 +77,20 @@ function foldEnds(mx: number, my: number, tx: number, ty: number, w: number, h: 
 
 /**
  * The cone curl for turn progress p: the apex (ax, ay), the unit vector t from the apex along the fold into
- * the page, the unit normal n pointing at the lifted part, and `lift`, how much of the flap shows (a corner
- * lift shows it, a mid-height drag is mostly a roll). `ok` is false when there is no fold on the page.
+ * the page, the unit normal n pointing at the lifted part, and the cone's half-angle `gamma` (tiny for a middle
+ * grab, which is a cylinder). `ok` is false when there is no fold on the page.
  *
  * Developing the cone puts the pulled corner a little off the finger, so the finger the fold is built
  * from is nudged until the corner lands on the real finger (a few fixed-point steps).
  */
-export function coneCurl(p: number, w: number, h: number, grab: number, lean: number, gamma = CONE_GAMMA, iterations = 10, damping = 0.5) {
+export function coneCurl(p: number, w: number, h: number, grab: number, lean: number, iterations = 10, damping = 0.5) {
   'worklet';
+  // a corner lift is a true cone; towards the middle the apex slides away along the fold and the cone becomes a cylinder
+  const corner = Math.min(1, Math.max(Math.abs((grab - 0.5) * 2), Math.abs(lean) * 2));
+  const kc = Math.min(1, Math.max(0, (corner - 0.3) / 0.55));
+  const cone = kc * kc * (3 - 2 * kc);
+  const back = CYLINDER_APEX * (1 - cone);
+  const gamma = Math.asin(Math.min(0.2, RREF / (back + UREF)));
   const f = foldPose(p, w, h, grab, lean);
   const cx = w;
   const cy = grab * h;
@@ -87,7 +98,7 @@ export function coneCurl(p: number, w: number, h: number, grab: number, lean: nu
   const fy = 2 * f.my - cy;
   let vx = fx;
   let vy = fy;
-  const none = { ok: false, ax: 0, ay: 0, tx: 0, ty: -1, nx: 1, ny: 0, lift: 0 };
+  const none = { ok: false, ax: 0, ay: 0, tx: 0, ty: -1, nx: 1, ny: 0, gamma, lift: 1 };
   let out = none;
   for (let i = 0; i < iterations; i++) {
     const dx = cx - vx;
@@ -112,8 +123,8 @@ export function coneCurl(p: number, w: number, h: number, grab: number, lean: nu
       tx = -tx;
       ty = -ty;
     }
-    const ax = mx + (apexAtLo ? tx : -tx) * sA;
-    const ay = my + (apexAtLo ? ty : -ty) * sA;
+    const ax = mx + (apexAtLo ? tx : -tx) * sA - tx * back;
+    const ay = my + (apexAtLo ? ty : -ty) * sA - ty * back;
     // the corner in the apex frame, and where the cone puts it
     const ux = (cx - ax) * tx + (cy - ay) * ty;
     const vv = (cx - ax) * nx + (cy - ay) * ny;
@@ -121,9 +132,7 @@ export function coneCurl(p: number, w: number, h: number, grab: number, lean: nu
     const g = conePoint(rho, Math.atan2(vv, ux), gamma);
     const gx = ax + tx * g.u + nx * g.v;
     const gy = ay + ty * g.u + ny * g.v;
-    const corner = Math.min(1, Math.max(Math.abs((grab - 0.5) * 2), Math.abs(lean) * 2));
-    const k = Math.min(1, Math.max(0, (corner - 0.3) / 0.55));
-    out = { ok: true, ax, ay, tx, ty, nx, ny, lift: k * k * (3 - 2 * k) };
+    out = { ok: true, ax, ay, tx, ty, nx, ny, gamma, lift: 1 };
     vx += (fx - gx) * damping;
     vy += (fy - gy) * damping;
   }

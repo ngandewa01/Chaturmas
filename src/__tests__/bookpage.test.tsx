@@ -184,14 +184,15 @@ describe('page fold geometry', () => {
     expect(foldPose(1, W, H, 0.5, 0.3).phi).toBeCloseTo(0);
   });
 
-  it('gives the shader a unit normal, and shows the flap only for corner lifts', () => {
+  it('gives the shader a unit normal; a corner lift is a cone and a middle grab a (nearly) cylinder', () => {
     const mid = curlUniforms(0.4, W, H, 0.5, 0);
-    expect(Math.hypot(mid.nx, mid.ny)).toBeCloseTo(1);
-    expect(mid.lift).toBe(0); // a mid-height drag is a tube
-    expect(curlUniforms(0.4, W, H, 1, 0).lift).toBe(1); // the bottom corner shows its flap
-    expect(curlUniforms(0.4, W, H, 0, 0).lift).toBe(1);
-    expect(curlUniforms(0.4, W, H, 0.5, 0.3).lift).toBeGreaterThan(0.5); // leaning the finger shows it too
     expect(mid.ok).toBe(true);
+    expect(Math.hypot(mid.nx, mid.ny)).toBeCloseTo(1);
+    const corner = curlUniforms(0.4, W, H, 1, 0);
+    expect(corner.gamma).toBeCloseTo(0.12, 2);
+    expect(mid.gamma).toBeLessThan(0.03); // the apex is far off the page, so the roll hardly widens
+    expect(curlUniforms(0.4, W, H, 0.5, 0.3).gamma).toBeGreaterThan(mid.gamma); // leaning towards a corner makes it a cone again
+    expect(mid.ay).toBeGreaterThan(H); // the middle grab's apex is below the page
   });
 
   it('puts the cone apex where the fold leaves the page, on the side of the grabbed corner', () => {
@@ -215,7 +216,7 @@ describe('page fold geometry', () => {
         const cy = grab * H;
         const ux = (W - c.ax) * c.tx + (cy - c.ay) * c.ty;
         const vv = (W - c.ax) * c.nx + (cy - c.ay) * c.ny;
-        const g = conePoint(Math.hypot(ux, vv), Math.atan2(vv, ux));
+        const g = conePoint(Math.hypot(ux, vv), Math.atan2(vv, ux), c.gamma);
         const f = foldPose(p, W, H, grab, 0);
         const fx = 2 * f.mx - W;
         const fy = 2 * f.my - cy;
