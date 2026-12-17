@@ -12,14 +12,18 @@ Examples below are artificial.
 
 ## 0. Rights
 
+The state of every fact below is kept in `docs/CONTENT_SOURCE_AND_RIGHTS.md`; the first chapter intake (end of this file) does not start until that record's rights section is complete.
+
+
 Set `rights.status` to `confirmed` only when the holder has granted permission to digitise and distribute, with
-`holder`, `basis` (for example "written permission, letter dated ..."), `confirmedBy` and `confirmedOn`. Until then
+`holder`, `basis` (for example "written permission, letter dated ..."), `confirmedBy`, `confirmedOn` and a `scope` that states, separately, that digitisation, in-app reproduction and commercial
+distribution are each covered. Until then
 the source may exist for private checking but `validateForRelease` refuses it, and it must not ship in a build.
 
 ## 1. Files
 
 ```
-content/book/book.json              schemaVersion, bookId, title, language, isTestContent: false, rights, revision, chapterOrder[]
+content/book/book.json              schemaVersion, bookId, title, language, isTestContent: false, rights, edition, revision, chapterOrder[]
 content/book/chapters/<id>.json     one SourceChapter per file
 ```
 
@@ -65,4 +69,33 @@ the generated manifest in memory (or a generated file, never committed by hand) 
 ## Release gate
 
 `validateForRelease` must be empty before real text goes into a release build: not test content, rights confirmed in
-full, every page with `expectedBlocks` and a sign-off. A release that is not on this list is a test build.
+full with their scope, the physical source recorded (`edition.transcribedFrom`), every page with `expectedBlocks` and a sign-off. A release that is not on this list is a test build.
+
+## First-chapter intake (repeatable for every chapter)
+
+Nothing here starts until `docs/CONTENT_SOURCE_AND_RIGHTS.md` shows the rights as confirmed in writing, with scope. Nothing in
+it may be taken from the internet, from memory or from another edition; only the physical book is read.
+
+1. **Receive.** The owner supplies the pages of one chapter (photographs or scans of the physical pages are working copies for
+   the transcriber only: they are not stored in this repository, not shown in the app, and not scanned-page reading). Record
+   in the intake log (below) the chapter, the printed page range, the copy used and the date received.
+2. **Set up.** Fill `edition` in `book.json` from the title page and imprint exactly as printed; leave out anything the book
+   does not state. Create the chapter file with ids that are labels (`<book>.<chapter>.<n>`), never counters.
+3. **Transcribe** into Marathi Unicode (NFC), page by page, keeping the book's wording, spelling, punctuation, paragraph and verse
+   line breaks and its own religious terms exactly, even where they look unusual. Do not correct, modernise, summarise or
+   fill gaps. Mark anything unreadable in the intake log (never guess a word into the text). The printed page number goes in
+   `pageStart.label`; the number of blocks on that physical page, headings included, in `expectedBlocks`.
+4. **Map to blocks:** chapter and section titles as `title`; paragraphs; verse (`lines`) only where the book sets verse; lists
+   only where the book lists; a `note` only where the owner explicitly supplies an editorial note and names the approver.
+5. **Validate:** `npx jest src/__tests__/contentfiles.test.ts src/__tests__/contentsource.test.ts` (also run by CI).
+   Fix every error; a count mismatch means text was omitted or added.
+6. **Review (second person, against the physical page, word by word).** Check punctuation (danda, quotes), spelling, conjuncts
+   and matras, numerals, and religious terminology against the book. Corrections go back to step 3. When a page matches, the
+   reviewer's name and date go into that page's `verified { by, on }`. The transcriber may not verify their own pages.
+7. **Sign-off.** The owner approves the chapter in the intake log (name, date). Bump `revision` with a note. Only then does
+   a chapter count as accepted; it is still not release-ready until `validateForRelease` is empty for the whole book source.
+8. **Build and look.** Run the reader test build with the chapter and compare each rendered page to the physical page.
+
+Intake log (kept next to the rights record; one row per chapter): chapter | printed pages | copy used | received on | transcribed by |
+reviewed by | owner sign-off | open questions. It starts empty: no chapter has been received.
+

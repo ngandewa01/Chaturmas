@@ -20,6 +20,26 @@ export interface Rights {
   basis?: string;
   confirmedBy?: string;
   confirmedOn?: string; // YYYY-MM-DD
+  /**
+   * What the permission covers, each stated separately. A permission to digitise is not a permission to
+   * reproduce the text in an app, and neither is a permission to distribute it commercially. Release needs all three.
+   */
+  scope?: { digitisation: boolean; inAppReproduction: boolean; commercialDistribution: boolean };
+}
+
+/**
+ * Which printed edition the text is transcribed from. Every field is as printed in the book and none is guessed;
+ * leave a field out when the book does not say. `transcribedFrom` (what was physically read, for example the copy
+ * and its owner) is required for release so the text can always be traced to a source.
+ */
+export interface Edition {
+  subtitle?: string;
+  author?: string;
+  editor?: string;
+  publisher?: string;
+  edition?: string;
+  year?: string;
+  transcribedFrom?: string;
 }
 
 export interface Revision {
@@ -114,6 +134,7 @@ export interface BookSource {
   /** True only for artificial test data. A test source can never pass the release check. */
   isTestContent: boolean;
   rights: Rights;
+  edition?: Edition;
   revision: Revision;
   chapters: SourceChapter[];
 }

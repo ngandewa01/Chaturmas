@@ -192,7 +192,8 @@ describe('release gate', () => {
   });
   it('passes only with confirmed rights, counts and sign-off on every page', () => {
     const s = make();
-    s.rights = { status: 'confirmed', holder: 'H', basis: 'written permission', confirmedBy: 'Owner', confirmedOn: '2026-01-02' };
+    s.rights = { status: 'confirmed', holder: 'H', basis: 'written permission', confirmedBy: 'Owner', confirmedOn: '2026-01-02', scope: { digitisation: true, inAppReproduction: true, commercialDistribution: true } };
+    s.edition = { transcribedFrom: 'artificial test record, not a book' };
     for (const c of s.chapters) {
       for (const start of [c.pageStart, ...c.sections.map((x) => x.pageStart)]) if (start) start.verified = { by: 'Reviewer', on: '2026-01-03' };
     }
@@ -202,6 +203,49 @@ describe('release gate', () => {
     const s = make();
     s.rights = { status: 'confirmed' };
     expect(validateForRelease(s).filter((i) => i.code === 'rights')).toHaveLength(1);
+  });
+});
+
+describe('release gate: scope of the permission and the source record', () => {
+  const ready = () => {
+    const s = make();
+    s.rights = { status: 'confirmed', holder: 'H', basis: 'written permission', confirmedBy: 'Owner', confirmedOn: '2026-01-02', scope: { digitisation: true, inAppReproduction: true, commercialDistribution: true } };
+    s.edition = { transcribedFrom: 'artificial test record, not a book' };
+    for (const c of s.chapters) for (const start of [c.pageStart, ...c.sections.map((x) => x.pageStart)]) if (start) start.verified = { by: 'Reviewer', on: '2026-01-03' };
+    return s;
+  };
+  it('is clean when everything is stated', () => {
+    expect(validateForRelease(ready())).toEqual([]);
+  });
+  it('refuses confirmed rights that do not state their scope', () => {
+    const s = ready();
+    delete s.rights.scope;
+    const issue = validateForRelease(s).find((i) => i.code === 'rights-scope');
+    expect(issue?.message).toContain('digitisation, inAppReproduction, commercialDistribution');
+  });
+  it('names each scope that is missing or false', () => {
+    const s = ready();
+    s.rights.scope = { digitisation: true, inAppReproduction: true, commercialDistribution: false };
+    expect(validateForRelease(s).find((i) => i.code === 'rights-scope')?.message).toMatch(/commercialDistribution$/);
+    s.rights.scope = { digitisation: false, inAppReproduction: true, commercialDistribution: true };
+    expect(validateForRelease(s).find((i) => i.code === 'rights-scope')?.message).toMatch(/digitisation$/);
+  });
+  it('does not report the scope while the rights are simply unconfirmed (one clear reason)', () => {
+    const s = ready();
+    s.rights = { status: 'unconfirmed' };
+    expect(codes(validateForRelease(s))).toEqual(['rights']);
+  });
+  it('refuses a source with no record of what it was transcribed from', () => {
+    for (const edition of [undefined, {}, { transcribedFrom: '  ' }, { author: 'A' }]) {
+      const s = ready();
+      s.edition = edition;
+      expect(codes(validateForRelease(s))).toEqual(['source-record']);
+    }
+  });
+  it('allows the other edition details to stay unknown', () => {
+    const s = ready();
+    s.edition = { transcribedFrom: 'copy held by the owner' };
+    expect(validateForRelease(s)).toEqual([]);
   });
 });
 

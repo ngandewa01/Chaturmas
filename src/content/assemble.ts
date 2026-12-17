@@ -1,4 +1,4 @@
-import type { BookSource, Revision, Rights, SourceChapter } from './bookSource';
+import type { BookSource, Edition, Revision, Rights, SourceChapter } from './bookSource';
 import type { Issue } from './validateSource';
 
 /** The book-level file of a source set: everything except the chapters, plus the order the chapters go in. */
@@ -9,6 +9,7 @@ export interface BookFile {
   language: 'mr';
   isTestContent: boolean;
   rights: Rights;
+  edition?: Edition;
   revision: Revision;
   /** Chapter ids in reading order. The files themselves have no order. */
   chapterOrder: string[];

@@ -34,8 +34,12 @@ left out of the book); `duplicate-id` for a chapter listed or provided twice.
 
 ## `validateForRelease(source)`
 
-`test-content`, `rights` (not confirmed, or confirmed without holder, basis, who and when), `unchecked-page` (no
-`expectedBlocks`), `unverified-page` (no sign-off). Run after `validateSource` is clean.
+`test-content`, `rights` (not confirmed, or confirmed without holder, basis, who and when), `rights-scope` (confirmed, but the
+permission does not state that it covers digitisation, in-app reproduction and commercial distribution, each separately; the
+message names what is missing), `source-record` (no `edition.transcribedFrom`: what physical source the text was read from),
+`unchecked-page` (no `expectedBlocks`), `unverified-page` (no sign-off). Run after `validateSource` is clean. The release gate is
+not yet wired into a build: the app ships the artificial test source, which it refuses; whoever connects real files to the app
+must call `validateForRelease` there (see `docs/CONTENT_SOURCE_AND_RIGHTS.md`).
 
 ## `validateManifest(manifest)` (generated pages)
 

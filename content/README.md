@@ -1,7 +1,7 @@
 # Book source (not yet started)
 
 This folder is where the real book source goes, as JSON, **only after** the right to digitise and distribute the
-text is confirmed. It is empty on purpose. See `docs/content-ingestion-workflow.md`.
+text is confirmed. It is empty on purpose. See `docs/content-ingestion-workflow.md` and the rights record `docs/CONTENT_SOURCE_AND_RIGHTS.md`.
 
 ```
 content/book/book.json              book-level data, rights, revision, chapterOrder

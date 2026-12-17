@@ -37,7 +37,8 @@ blocks, so the whole chain runs with no real content.
 BookSource
  ├─ bookId, title, language "mr", schemaVersion
  ├─ isTestContent        true only for artificial data; can never be released
- ├─ rights               { status unconfirmed|confirmed, holder, basis, confirmedBy, confirmedOn }
+ ├─ rights               { status unconfirmed|confirmed, holder, basis, confirmedBy, confirmedOn, scope { digitisation, inAppReproduction, commercialDistribution } }
+ ├─ edition?             { subtitle?, author?, editor?, publisher?, edition?, year?, transcribedFrom? }  as printed; none guessed
  ├─ revision             { number ≥ 1, date, note }
  └─ chapters[]           SourceChapter { id, title, number?, pageStart?, blocks[], sections[] }
         └─ sections[]    Section { id, title, pageStart?, blocks[], sections[] }   (nested as deep as needed)
@@ -99,7 +100,7 @@ See `docs/content-ingestion-workflow.md` and `docs/content-validation.md`.
 
 ## Decisions that need the physical book
 
-1. Whether digitisation and distribution are permitted, by whom, and the written basis (`rights`).
+1. Whether digitisation, in-app reproduction and commercial distribution are each permitted, by whom, and the written basis (`rights`); and the edition the text is read from (`edition`). Tracked in `docs/CONTENT_SOURCE_AND_RIGHTS.md`.
 2. The real chapter and section structure, titles and numbering (nothing here assumes any).
 3. Whether the book has verse, lists or tables, and how verse line breaks are to be kept.
 4. The printed page numbers and whether our pages are the book's pages one to one.

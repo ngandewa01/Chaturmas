@@ -171,6 +171,11 @@ export function validateForRelease(source: BookSource): Issue[] {
   else if (!r.holder?.trim() || !r.basis?.trim() || !r.confirmedBy?.trim() || !DATE.test(r.confirmedOn ?? '')) {
     add('rights', 'source', 'confirmed rights need holder, basis, confirmedBy and confirmedOn');
   }
+  if (r.status === 'confirmed') {
+    const missing = (['digitisation', 'inAppReproduction', 'commercialDistribution'] as const).filter((k) => r.scope?.[k] !== true);
+    if (missing.length > 0) add('rights-scope', 'source', `the permission must state that it covers: ${missing.join(', ')}`);
+  }
+  if (!source.edition?.transcribedFrom?.trim()) add('source-record', 'source', 'edition.transcribedFrom (the physical source the text was read from) is not recorded');
   for (const b of flattenSource(source)) {
     if (!b.pageStart) continue;
     if (b.pageStart.expectedBlocks === undefined) add('unchecked-page', b.pageStart.id, 'page has no expectedBlocks counted from the physical book');
