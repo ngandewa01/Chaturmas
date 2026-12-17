@@ -102,7 +102,8 @@ fallback, the gesture, the offline prototype (`docs/page-curl-prototype/render.j
 Nothing in this curl has run on a phone yet. The first device screenshots, from test APK 0.2.21 and labelled "GPU
 curl", show the cone curl that came before it: that build was made before this curl was merged. Their stepped
 shadows, dark wedge under the roll, hard edge lines and faint back text all come from that earlier shader. This
-curl's first device build is 0.2.22 (versionCode 23). What was verified:
+curl's first device build is 0.2.24 (versionCode 25). (0.2.22 and 0.2.23 are builds from another branch, without
+this curl.) What was verified:
 
 - The shape and the look, offline. CanvasKit (Skia's WebAssembly build, the same SkSL compiler) rendered the
   app's shader, on the CPU in Node, and the result was compared with the reference screenshots. Outline within
