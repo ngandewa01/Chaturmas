@@ -86,3 +86,20 @@ scrolls inside the page. Nothing is clipped, shrunk or moved to another page. `d
    React Native 0.88 element refs is the main unknown), the look, and that the fallback is not silently used.
 2. Release captured textures explicitly (`dispose`) instead of waiting for garbage collection.
 3. Measure frame times on real Android and iOS devices, including a low-end Android phone, before any claim.
+
+## Kindle-style reading (after M2.22)
+
+In the **book** layout the reader opens as the page plus a one-line footer ("पान 2 / 3" and the percentage). The
+header (back, Aa, bookmark), the settings sheet and the previous / next / progress bar are the *menu*:
+
+- A tap in the middle of the page (outside the outer 28% on each side) shows or hides the menu. The footer line is
+  also a button for the same, so TalkBack users have a way in.
+- A tap on the outer 28% turns the page (`tapZone`, in `BookPage.tsx`) and puts the menu away. Dragging still turns
+  the page with the curl; the tap and the drag are composed as simultaneous gestures and a tap fails once the finger
+  moves more than 10 px.
+- The menu overlays the page, so opening it never resizes the page or its captured textures.
+- The **scroll** layout is unchanged and always shows its bars.
+
+Not built: the strip of neighbouring pages that shows at the sides while the menu is open, and a draggable
+scrubber (the bar shows progress only). Both change the page geometry the curl textures depend on, so they need
+their own step. Nothing here has been run on a phone yet.

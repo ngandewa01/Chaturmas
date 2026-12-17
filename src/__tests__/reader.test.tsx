@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import ReaderScreen from '@/app/reader';
 import { BookmarksProvider, useBookmarks } from '@/state/BookmarksProvider';
+import { tapZone } from '@/components/BookPage';
 import { PLACEHOLDER_MANIFEST } from '@/content/pageManifest';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
@@ -41,10 +42,17 @@ const open = () =>
     </SafeAreaProvider>,
   );
 
+/** The book layout shows only the page until the middle of it is tapped (the status row is that tap for tests). */
+const openWithMenu = async () => {
+  const q = await open();
+  await fireEvent.press(q.getByTestId('reader-menu-toggle'));
+  return q;
+};
+
 describe('the reader is the modern text reader only', () => {
   it('offers no choice of reading mode and no scan or zoom controls', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     expect(q.queryByText('मूळ पाने')).toBeNull();
     expect(q.queryByTestId('mode-original')).toBeNull();
     expect(q.queryByTestId('mode-modern')).toBeNull();
@@ -56,7 +64,7 @@ describe('the reader is the modern text reader only', () => {
 
   it('shows the book title, the page count, the placeholder text and the navigation', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     expect(q.getAllByText('संपूर्ण चातुर्मास').length).toBeGreaterThan(0);
     expect(q.getByText(`पान 1 / ${PLACEHOLDER_MANIFEST.pages.length}`)).toBeTruthy();
     expect(q.getByLabelText('आधुनिक मजकूर, पान 1')).toBeTruthy();
@@ -67,7 +75,7 @@ describe('the reader is the modern text reader only', () => {
 
   it('moves to the next page and back, and stops at the ends', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     await fireEvent.press(q.getByTestId('next-page'));
     await act(async () => {
       jest.runAllTimers();
@@ -84,7 +92,7 @@ describe('the reader is the modern text reader only', () => {
 
   it('opens the settings with text size and spacing, and no mode switch', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     await fireEvent.press(q.getByTestId('reader-settings'));
     expect(q.getByTestId('font-larger')).toBeTruthy();
     expect(q.getByTestId('spacing-more')).toBeTruthy();
@@ -95,7 +103,7 @@ describe('the reader is the modern text reader only', () => {
 
   it('bookmarks a page by its stable manifest id, and the bookmark returns to the reader', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     await fireEvent.press(q.getAllByLabelText('पान 1 जोडा')[0]);
     expect(saved?.bookmarks.map((b) => b.id)).toEqual([PLACEHOLDER_MANIFEST.pages[0].id]);
     expect(saved?.bookmarks[0].route).toBe('/reader');
@@ -110,7 +118,7 @@ describe('text layout and settings', () => {
 
   it('sets Devanagari line breaking and keeps the paragraph size in step with the settings', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     const text = q.getAllByTestId('page-text')[0];
     expect(text.props.textBreakStrategy).toBe('highQuality');
     expect(text.props.android_hyphenationFrequency).toBe('none');
@@ -124,7 +132,7 @@ describe('text layout and settings', () => {
 
   it('puts the chapter heading on the first page of the chapter only, and marks each page as a sample', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     const chapter = PLACEHOLDER_MANIFEST.chapters[0].title;
     expect(q.getAllByText(chapter)).toHaveLength(1); // pages 2 and 3 continue the chapter
     expect(q.getAllByText(/नमुना पान/).length).toBeGreaterThan(0);
@@ -133,7 +141,7 @@ describe('text layout and settings', () => {
 
   it('disables text size and spacing buttons at their limits', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     await fireEvent.press(q.getByTestId('reader-settings'));
     for (let i = 0; i < 8; i++) await fireEvent.press(q.getByTestId('font-larger'));
     for (let i = 0; i < 4; i++) await fireEvent.press(q.getByTestId('spacing-more'));
@@ -146,11 +154,43 @@ describe('text layout and settings', () => {
 
   it('gives a scrolling page room for glyphs that reach past the line end (the clipped "ही")', async () => {
     jest.useFakeTimers();
-    const q = await open();
+    const q = await openWithMenu();
     const body = q.getAllByLabelText('आधुनिक मजकूर, पान 1')[0];
     const margin = flat(body.props.style).marginHorizontal;
     expect(margin).toBeLessThan(0); // the clipping box is wider than the text column
     expect(flat(body.props.contentContainerStyle).paddingHorizontal).toBe(-margin); // and the text keeps its margin
     jest.useRealTimers();
+  });
+});
+
+describe('Kindle-style reading: the page first, the menu on a tap', () => {
+  it('opens with only the page and a one-line footer, no header or page buttons', async () => {
+    jest.useFakeTimers();
+    const q = await open();
+    expect(q.queryByTestId('reader-settings')).toBeNull();
+    expect(q.queryByTestId('prev-page')).toBeNull();
+    expect(q.queryByTestId('next-page')).toBeNull();
+    expect(q.getByText(`पान 1 / ${PLACEHOLDER_MANIFEST.pages.length}`)).toBeTruthy();
+    expect(q.getByText('33%')).toBeTruthy();
+    jest.useRealTimers();
+  });
+
+  it('shows the menu on a tap and hides it on the next', async () => {
+    jest.useFakeTimers();
+    const q = await open();
+    await fireEvent.press(q.getByTestId('reader-menu-toggle'));
+    expect(q.getByTestId('reader-settings')).toBeTruthy();
+    expect(q.getByTestId('prev-page')).toBeTruthy();
+    await fireEvent.press(q.getByTestId('reader-menu-toggle'));
+    expect(q.queryByTestId('reader-settings')).toBeNull();
+    jest.useRealTimers();
+  });
+
+  it('maps a tap to a zone: outer 28% turn the page, the middle is the menu', () => {
+    expect(tapZone(10, 360)).toBe(-1);
+    expect(tapZone(180, 360)).toBe(0);
+    expect(tapZone(350, 360)).toBe(1);
+    expect(tapZone(0.28 * 360, 360)).toBe(0); // the boundary belongs to the middle
+    expect(tapZone(0.72 * 360, 360)).toBe(0);
   });
 });

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Easing, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { AppText } from './AppText';
 import type { SkImage } from '@shopify/react-native-skia';
 import { PageFold, type PageSize } from './PageCurl';
@@ -93,6 +93,14 @@ export function BookPage({
       </View>
     </View>
   );
+}
+
+/** Which part of the page a tap landed on: the outer 28% on each side turn the page, the middle opens the menu. */
+export function tapZone(x: number, width: number): -1 | 0 | 1 {
+  'worklet';
+  if (x < width * 0.28) return -1;
+  if (x > width * 0.72) return 1;
+  return 0;
 }
 
 /**
@@ -301,8 +309,11 @@ export function PageTurnView({
   edgeColor,
   renderKey,
   renderPage,
+  onTapZone,
 }: {
   turn: ReturnType<typeof usePageTurn>;
+  /** A tap on the page: -1 the left edge, 0 the middle, 1 the right edge (see `tapZone`). */
+  onTapZone?: (zone: -1 | 0 | 1) => void;
   /** Colour of the page's underside. */
   paper: string;
   /** Colour of the stacked page edges (the GPU curl draws them once, fixed, so the curl sweeps over them). */
@@ -315,6 +326,14 @@ export function PageTurnView({
   const { count, width, height, base, leaf, size, setSize, p, grab, lean } = turn;
   const flat = useSharedValue(0);
   const key = `${size.w}x${size.h}:${paper}:${renderKey}`;
+  const tap = useTapGesture({
+    maxDistance: 10,
+    onActivate: (e) => {
+      'worklet';
+      if (onTapZone) scheduleOnRN(onTapZone, tapZone(e.x, width.get()));
+    },
+  });
+  const gesture = useSimultaneousGestures(turn.pan, tap);
 
   // Textures of the current, previous and next pages, captured while the reader is at rest, so a turn
   // starts with both pages ready and does no work while the finger is down.
@@ -389,7 +408,7 @@ export function PageTurnView({
   if (skia) for (const i of [base - 1, base + 1]) if (i >= 0 && i < count) mounted.add(i);
   const shown = [...mounted].sort((a, b) => a - b);
   return (
-    <GestureDetector gesture={turn.pan}>
+    <GestureDetector gesture={gesture}>
       <View
         style={styles.turnArea}
         onLayout={(e) => {

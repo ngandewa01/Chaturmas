@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
 import { AppText } from '@/components/AppText';
@@ -22,7 +22,7 @@ const PAGE_COUNT = PLACEHOLDER_MANIFEST.pages.length; // placeholder pages until
 
 /** Reader: the book as printed pages of Unicode Marathi text, one page at a time or scrolling. */
 export default function ReaderScreen() {
-  const { space, mode: themeMode } = useAppTheme();
+  const { space, colors, mode: themeMode } = useAppTheme();
   const { isBookmarked, toggle } = useBookmarks();
   const [layout, setLayout] = useState<PageLayout>('book');
   const turn = usePageTurn(PAGE_COUNT, { swipeEnabled: layout === 'book' });
@@ -31,10 +31,29 @@ export default function ReaderScreen() {
   const [fontSize, setFontSize] = useState<number>(readerSettings.defaultFontSize);
   const [lineSpacing, setLineSpacing] = useState<number>(readerSettings.defaultLineSpacing);
   const [showSettings, setShowSettings] = useState(false);
+  // Kindle style: the book layout shows only the page and a one-line footer. A tap in the middle shows the menu.
+  const [menu, setMenu] = useState(false);
   const paper = paperThemes[paperKey];
   const page = layout === 'book' ? turn.page : scroll.page;
   const isBook = layout === 'book';
+  const chrome = !isBook || menu; // the header, the settings and the page controls
+  const closeMenu = () => {
+    setMenu(false);
+    setShowSettings(false);
+  };
   const [headerHeight, setHeaderHeight] = useState(128); // the header sits over the pages, which keep room for it
+
+  // The outer edges of the page turn it (and put the menu away); the middle shows or hides the menu.
+  const onTapZone = (zone: -1 | 0 | 1) => {
+    if (zone === 0) {
+      if (menu) closeMenu();
+      else setMenu(true);
+      return;
+    }
+    closeMenu();
+    if (zone === 1) turn.next();
+    else turn.prev();
+  };
 
   // Switching layouts keeps the reader on the same page.
   const changeLayout = (next: PageLayout) => {
@@ -78,16 +97,34 @@ export default function ReaderScreen() {
   return (
     <ScreenContainer edges={['top', 'left', 'right', 'bottom']}>
       <View style={{ flex: 1 }}>
-        <View style={{ flex: 1, paddingHorizontal: space.md, paddingBottom: space.xs, paddingTop: isBook ? headerHeight : 0 }}>
+        <View style={{ flex: 1, paddingHorizontal: isBook ? space.xs : space.md, paddingBottom: isBook ? 0 : space.xs, paddingTop: isBook ? space.xs : 0 }}>
           <CrossFade keyValue={layout}>
             {isBook ? (
-              <PageTurnView turn={turn} paper={paper.page} edgeColor={paper.edge} renderKey={`${paperKey}:${fontSize}:${lineSpacing}`} renderPage={renderPage} />
+              <PageTurnView turn={turn} paper={paper.page} edgeColor={paper.edge} renderKey={`${paperKey}:${fontSize}:${lineSpacing}`} renderPage={renderPage} onTapZone={onTapZone} />
             ) : (
               <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} topInset={headerHeight} />
             )}
           </CrossFade>
         </View>
 
+        {isBook ? (
+          <Pressable
+            onPress={() => (menu ? closeMenu() : setMenu(true))}
+            accessibilityRole="button"
+            accessibilityLabel={menu ? 'मेनू लपवा' : 'मेनू दाखवा'}
+            testID="reader-menu-toggle"
+            style={[styles.status, { paddingHorizontal: space.md }]}
+          >
+            {menu ? null : (
+              <>
+                <AppText variant="caption" color="textSecondary">{`पान ${page + 1} / ${PAGE_COUNT}`}</AppText>
+                <AppText variant="caption" color="textSecondary">{`${Math.round(((page + 1) / PAGE_COUNT) * 100)}%`}</AppText>
+              </>
+            )}
+          </Pressable>
+        ) : null}
+
+        {chrome ? (
         <CollapsingBar
           bar={scroll.bar}
           onHeight={setHeaderHeight}
@@ -116,8 +153,9 @@ export default function ReaderScreen() {
             </View>
           }
         />
+        ) : null}
 
-        {showSettings ? (
+        {chrome && showSettings ? (
           <ReaderSettings
             layout={layout}
             onLayout={changeLayout}
@@ -132,13 +170,15 @@ export default function ReaderScreen() {
         ) : null}
       </View>
 
-      <View style={[styles.footer, { paddingHorizontal: space.md, paddingBottom: space.xs }]}>
+      {chrome ? (
+      <View style={[styles.footer, isBook && styles.footerOverlay, { paddingHorizontal: space.md, paddingBottom: space.xs, backgroundColor: colors.background }]}>
         <IconButton icon="chevron-back" label="मागील पान" onPress={isBook ? turn.prev : scroll.prev} disabled={page === 0} testID="prev-page" />
         <View style={{ flex: 1, paddingHorizontal: space.sm }}>
           <ReadingProgress value={(page + 1) / PAGE_COUNT} label="वाचन प्रगती" compact />
         </View>
         <IconButton icon="chevron-forward" label="पुढील पान" onPress={isBook ? turn.next : scroll.next} disabled={page === PAGE_COUNT - 1} testID="next-page" />
       </View>
+      ) : null}
     </ScreenContainer>
   );
 }
@@ -228,6 +268,8 @@ function TextPage({
 
 const styles = StyleSheet.create({
   footer: { flexDirection: 'row', alignItems: 'center' },
+  footerOverlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  status: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
   slim: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   ornament: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   ornamentLine: { width: 40, height: 1 },
