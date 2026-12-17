@@ -84,14 +84,35 @@ fore-edge arching over the roll curves its outline. A middle grab makes a tall r
 - **Each frame.** One draw call per frame and no React renders: the uniforms come from Reanimated shared values
   on the UI thread. The canvas reaches past the page area to the screen's edges, under the system bars (the
   safe-area insets), and over the status line below the page (whose text still draws on top), so the frame never
-  cuts the curl off. A flap lifted by a finger below the corner it holds rises well above the page, so the top
+  cuts the curl off. The status line is measured, not assumed to be its least height (32), since it grows with the
+  system font size. A flap lifted by a finger below the corner it holds rises well above the page, so the top
   matters as much as the sides. While the menu is open the canvas shrinks with the page, and a drag maps the
-  finger back onto the page (`onPage`), so the held point stays under it.
+  finger back onto the page (`onPage`), so the held point stays under it. Shrunk, the canvas reaches further
+  (`canvasBleed`, worked out for the shrink's final scale and shift), so that on screen it still meets the screen's
+  edges: at the plain bleed it stopped about 5 px past the smaller page.
 - **The finger.** The finger is where it came down plus the pan's travel, not the touch position the gesture
   reports. That position jumps when a second finger lands or one lifts (to the newest finger on Android, to
   between the fingers on iOS), and the travel does not. Opening another page while a drag is still going on (the
   scrubber, or switching layouts) lets go of the drag: its finger no longer moves the page, and lifting it does
   nothing.
+- **The start of a drag.** The pan reports nothing until the finger has moved 12 px (`activeOffsetX`). The held
+  point's catch-up is measured from where the finger is when the drag takes hold, not from where it came down, so
+  the first frame is the page as it lay and the curl grows from there. Measured from the touch, the first frame
+  showed part of the catch-up at once: in the tests, whose travel runs from the touch, 14 px at the fore-edge and
+  45 px in the middle of a 300 px page. On a device RNGH starts the travel again from 0 as the pan activates
+  (Android, iOS and web alike), so there the old first frame showed only the catch-up of the first move after
+  activation (about 21 px for a 5 px move from the middle), and the fix mostly delays the curl by one frame. The
+  40% that completes a turn is still the pan's travel; on a device that is measured from where the pan activated.
+- **The layered curl.** The page lying flat and the shadows stay clipped to the page area, as the shader keeps its
+  shadows. The lifted paper (the roll's strips and the flap) is drawn over the pages in a layer of its own that is
+  not clipped, so it goes past the page area as the GPU curl does. This curl is the one seen on the web, without
+  Skia, and on any turn begun before the textures are ready: a second quick flip, or a turn just after an in-page
+  scroll (M2.29).
+- **Screen readers.** TalkBack and VoiceOver reach only the pages shown as themselves: the page at rest, and the
+  two pages of a layered turn. The neighbours kept mounted behind the page for their textures, and the leaf of a
+  GPU turn (a flat page under the canvas, which draws it from its texture), are hidden from them
+  (`accessibilityElementsHidden`, `importantForAccessibility="no-hide-descendants"`), as are the layered curl's
+  static copies of the page. These props do not change how a view is drawn, so the captures should be unchanged.
 
 Text is never rasterised in a way that bypasses shaping, because it is captured from the already shaped native
 view.
@@ -105,7 +126,8 @@ Nothing in this curl has run on a phone yet. The first device screenshots, from 
 curl", show the cone curl that came before it: that build was made before this curl was merged. Their stepped
 shadows, dark wedge under the roll, hard edge lines and faint back text all come from that earlier shader. This
 curl's first device build is 0.2.24 (versionCode 25). (0.2.22 and 0.2.23 are builds from another branch, without
-this curl.) What was verified:
+this curl.) 0.2.25 (versionCode 26) adds the review fixes: the start of a drag, screen readers, the layered curl's
+lifted paper past the page area, the canvas while the menu is open, and the measured status line. What was verified:
 
 - The shape and the look, offline. CanvasKit (Skia's WebAssembly build, the same SkSL compiler) rendered the
   app's shader, on the CPU in Node, and the result was compared with the reference screenshots. Outline within
@@ -113,7 +135,18 @@ this curl.) What was verified:
 - The shader's arithmetic against the geometry, pixel by pixel (`src/__tests__/curlshader.test.ts`).
 - The geometry and the gesture's maths (`curlgeometry.test.ts`).
 - The gesture wiring with simulated drags (`bookpage.test.tsx`): taking hold, commit at 40% or a flick,
-  settling back, turning back, a second finger, and the scrubber used during a drag.
+  settling back, turning back, a second finger, and the scrubber used during a drag. The simulated pan reports the
+  event that activates it as an update too, as RNGH does on a device.
+- The start of a drag (`bookpage.test.tsx`): taken at the fore-edge, in the middle, near the spine, and for a turn
+  back, with the travel measured from the touch and from where the pan activated, the first frame is the page as it
+  lay, and no later frame moves the held point further than the catch-up's steepest slope times the finger's move.
+- The layered curl's lifted paper: no view fixed to the page area clips it, only the fold's own windows, while the
+  flat page and the shadows are still clipped to the page area (`bookpage.test.tsx`).
+- Screen readers: at rest only the page being read is reachable, of the three pages mounted with Skia, and during a
+  GPU turn the leaf is not (RNTL's queries, which skip what is hidden from them; `skiatextures.test.tsx`).
+- The canvas while the menu is open: its edges, scaled and moved with the page, land on the screen's
+  (`canvasBleed` in `bookpage.test.tsx`; what the canvas is given in `skiatextures.test.tsx`). The reader measures
+  the status line for the bleed and the shrink (`reader.test.tsx`).
 - The layered fallback (`pagecurl.test.tsx`): every one of its styles follows the turn (Reanimated re-runs a style
   only for the shared values in its own closure, not those reached through a function it calls); its strips cover
   the whole roll at every pull, the top turned over; and its static copies of the page are clipped to the paper.
@@ -133,13 +166,18 @@ Not verified:
 - That `makeImageFromView` captures the page views on React Native 0.88.
 - The frame rate on any phone, the feel of the finger tracking and of the release spring, and how a reading
   page's own vertical scrolling interacts with diagonal drags.
-- The layered fallback's look on a device (it only ran in tests).
-- Dragging while the menu shows the page smaller (the finger mapping through the shrink) has only run in tests.
+- The layered fallback's look on a device (it only ran in tests), including its lifted paper past the page area.
+- Dragging while the menu shows the page smaller (the finger mapping through the shrink) has only run in tests, and
+  so has the canvas reaching the screen's edges then.
+- The start of a drag on a device: whether the first frames feel smooth.
+- TalkBack and VoiceOver themselves: only the props, and RNTL's reading of them, are tested.
+- The status line at large system font sizes.
 - Landscape, tablets and right-to-left.
 
 A page captured as a texture is a picture of it at rest. If the reader scrolls a long page after it was
 captured, the curl starts from the unscrolled picture. That cannot happen with today's placeholder pages, but
-it can with real text at large sizes.
+it can with real text at large sizes. (Since M2.29 such a page is captured again once its scroll settles, and a turn
+begun before that uses the layered curl: `docs/M2.29-scroll-texture-fix.md`.)
 
 ## Overflow policy
 

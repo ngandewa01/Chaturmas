@@ -2,11 +2,14 @@ import React, { useEffect } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
-import { PageTurnView, usePageScrollEvents, usePageTurn, type PageScrollEvents } from '@/components/BookPage';
+import { PageTurnView, canvasBleed, usePageScrollEvents, usePageTurn, type PageScrollEvents } from '@/components/BookPage';
+import type { Bleed } from '@/components/PageCurl';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
-// A stand-in for Skia: every mockCaptured image is a counted, disposable object.
+// A stand-in for Skia: every mockCaptured image is a counted, disposable object. The canvas draws nothing; what it
+// is given is kept (mockCurls).
 const mockCaptured: { page: string; disposed: boolean }[] = [];
+const mockCurls: { bleed: Bleed }[] = [];
 let mockFailCapture = false;
 let mockGate: Promise<void> | null = null; // when set, a capture waits for it, so a test can interrupt one mid-way
 jest.mock('@/components/skiaLoader', () => ({
@@ -18,7 +21,10 @@ jest.mock('@/components/skiaLoader', () => ({
       mockCaptured.push(image);
       return image;
     },
-    SkiaCurl: () => null,
+    SkiaCurl: (props: { bleed: Bleed }) => {
+      mockCurls.push(props);
+      return null;
+    },
   }),
 }));
 
@@ -61,6 +67,7 @@ async function rest() {
 
 beforeEach(() => {
   mockCaptured.length = 0;
+  mockCurls.length = 0;
   mockFailCapture = false;
   mockGate = null;
   jest.useFakeTimers();
@@ -133,7 +140,8 @@ describe('page texture lifecycle', () => {
       jest.runAllTimers();
     });
     await rest(); // on page 1, with pages 0, 1 and 2 captured: turns now use the GPU curl
-    const z = (i: number) => StyleSheet.flatten(q.getByTestId(`page-${i}`).props.style).zIndex ?? 0;
+    // (A page behind the one being read is hidden from screen readers, and so from the default queries.)
+    const z = (i: number) => StyleSheet.flatten(q.getByTestId(`page-${i}`, { includeHiddenElements: true }).props.style).zIndex ?? 0;
     // Back: page 0 comes in over page 1, but the canvas draws that. Page 0, earlier in order, must not be raised.
     await fireEvent.press(q.getByTestId('prev'));
     expect(z(0)).toBeLessThanOrEqual(z(1));
@@ -274,5 +282,93 @@ describe('page texture lifecycle', () => {
       });
       expect(mockCaptured).toHaveLength(2);
     });
+  });
+});
+
+describe('screen readers (TalkBack, VoiceOver)', () => {
+  // RNTL's queries leave out what is hidden from screen readers, as they do; `includeHiddenElements` finds every page drawn.
+  type Screen = Awaited<ReturnType<typeof render>>;
+  const reachable = (q: Screen) => [0, 1, 2].filter((i) => q.queryAllByText(`page ${i}`).length > 0);
+  const drawn = (q: Screen) => [0, 1, 2].filter((i) => q.queryAllByText(`page ${i}`, { includeHiddenElements: true }).length > 0);
+  const landAndRest = async () => {
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    await rest();
+  };
+
+  it('reach only the page being read, not the neighbours mounted behind it for their textures', async () => {
+    const q = await render(wrap('a'));
+    await rest();
+    await fireEvent.press(q.getByTestId('next'));
+    await landAndRest(); // on page 1, with pages 0 and 2 behind it
+    expect(drawn(q)).toEqual([0, 1, 2]);
+    expect(reachable(q)).toEqual([1]);
+  });
+
+  it('reach the two pages of a layered turn, but not the leaf of a GPU turn, which the canvas draws', async () => {
+    const q = await render(wrap('a'));
+    await fireEvent.press(q.getByTestId('next')); // before the first capture: the layered curl
+    expect(q.getByText('pages not ready: layered curl')).toBeTruthy();
+    expect(drawn(q)).toEqual([0, 1, 2]);
+    expect(reachable(q)).toEqual([0, 1]); // the leaf and the page under it, drawn live; not page 2, behind
+    expect(q.queryAllByText('page 0')).toHaveLength(1); // the copies of the leaf on its lifted paper are hidden
+    await landAndRest();
+    await fireEvent.press(q.getByTestId('next')); // page 1 over page 2, on the GPU curl
+    expect(q.getByText('GPU curl')).toBeTruthy();
+    expect(drawn(q)).toEqual([1, 2]);
+    expect(reachable(q)).toEqual([2]);
+  });
+});
+
+describe('the GPU canvas while the menu shows the page smaller', () => {
+  // The page area of a 360 x 780 screen (344 x 740), out to whose edges the canvas may draw (BLEED).
+  const AREA = { width: 344, height: 740 };
+  const BLEED: Bleed = { left: 8, right: 8, top: 8, bottom: 32 };
+  let shown: ReturnType<typeof usePageTurn> | null = null;
+  function ShrinkHarness({ shrink }: { shrink: { top: number; bottom: number } | null }) {
+    const turn = usePageTurn(3);
+    useEffect(() => {
+      shown = turn;
+    });
+    return (
+      <>
+        <Text testID="next" onPress={turn.next}>next</Text>
+        <PageTurnView turn={turn} paper="#fff" renderKey="a" shrink={shrink} bleed={BLEED} renderPage={(i) => <Text>{`page ${i}`}</Text>} />
+      </>
+    );
+  }
+  /** Opens the page area, lets its textures be captured, and starts a turn on the GPU curl: the bleed the canvas gets. */
+  const canvasDuringTurn = async (shrink: { top: number; bottom: number } | null) => {
+    const q = await render(
+      <GestureHandlerRootView>
+        <ThemeProvider initial="light"><ShrinkHarness shrink={shrink} /></ThemeProvider>
+      </GestureHandlerRootView>,
+    );
+    await fireEvent(q.getByTestId('page-turn'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, ...AREA } } });
+    await rest();
+    await fireEvent.press(q.getByTestId('next'));
+    expect(q.getByText('GPU curl')).toBeTruthy();
+    return mockCurls[mockCurls.length - 1].bleed;
+  };
+
+  it('reaches further, so that scaled down with the page it still meets the edges of the screen', async () => {
+    const bleed = await canvasDuringTurn({ top: 128, bottom: 88 }); // the menu's header and the part of its panel over the page
+    const s = shown!.zoom.get();
+    const shift = shown!.zoomY.get();
+    expect(s).toBeCloseTo(500 / 740, 9);
+    expect(shift).toBe(20);
+    expect(bleed).toEqual(canvasBleed(BLEED, AREA.width, AREA.height, s, shift));
+    // Its corners, as drawn: scaled about the page area's centre and moved down, they are the screen's.
+    const w = AREA.width;
+    const h = AREA.height;
+    expect(w / 2 + (-bleed.left - w / 2) * s).toBeCloseTo(-BLEED.left, 9);
+    expect(w / 2 + (w + bleed.right - w / 2) * s).toBeCloseTo(w + BLEED.right, 9);
+    expect(h / 2 + shift + (-bleed.top - h / 2) * s).toBeCloseTo(-BLEED.top, 9);
+    expect(h / 2 + shift + (h + bleed.bottom - h / 2) * s).toBeCloseTo(h + BLEED.bottom, 9);
+  });
+
+  it('reaches just the bleed it is given while the page is full size', async () => {
+    expect(await canvasDuringTurn(null)).toBe(BLEED);
   });
 });

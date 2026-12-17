@@ -5,7 +5,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { AppText } from './AppText';
 import type { SkImage } from '@shopify/react-native-skia';
-import { PageFold, type Bleed, type CurlHold, type PageSize } from './PageCurl';
+import { LiftedPaper, PageFold, type Bleed, type CurlHold, type PageSize } from './PageCurl';
 import { CATCH_UP, CATCH_UP_BACK, grabPoint, heldPoint, heldVelocity, shouldCommit, turnedPoint } from './curlGeometry';
 import { loadSkiaCurl } from './skiaLoader';
 import { useAppTheme } from '@/theme/ThemeProvider';
@@ -50,6 +50,25 @@ const paperOf = (w: number, h: number): PageSize => {
 export function onPage(x: number, y: number, w: number, h: number, scale: number, shift: number) {
   'worklet';
   return { x: w / 2 + (x - w / 2) / scale, y: h / 2 + (y - h / 2 - shift) / scale };
+}
+
+/**
+ * How far the GPU canvas must reach past a w x h page area, in its own (page) pixels, while it is drawn at `scale`
+ * about the area's centre and moved down by `shift` (the shrink, while the menu is open), so that on screen it
+ * still reaches `bleed` past the area: the screen's edges. Scaled down, a canvas that reached only `bleed` would
+ * stop `scale` x `bleed` from the smaller page and cut the curl off. Never less than `bleed`.
+ */
+export function canvasBleed(bleed: Bleed, w: number, h: number, scale: number, shift: number): Bleed {
+  if (scale >= 1 && shift === 0) return bleed;
+  const s = Math.max(scale, 1e-3);
+  // A side `half` from the centre, `away` further from it on screen because of the shift.
+  const reach = (half: number, side: number, away: number) => Math.max(side, (half + side + away) / s - half);
+  return {
+    left: reach(w / 2, bleed.left, 0),
+    right: reach(w / 2, bleed.right, 0),
+    top: reach(h / 2, bleed.top, shift),
+    bottom: reach(h / 2, bleed.bottom, -shift),
+  };
 }
 
 /** The soft shadow under the flat page (the GPU curl draws it once, fixed, behind the page that sweeps over it). */
@@ -141,11 +160,14 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
   const hy = useSharedValue(0);
   const fx = useSharedValue(0);
   const fy = useSharedValue(0);
-  // A drag: where the held point was drawn when it began, and where the finger came down.
+  // A drag: where the held point was drawn when it took hold, where the finger came down, and where the finger
+  // was as the drag took hold (the catch-up is measured from there).
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
   const downX = useSharedValue(0);
   const downY = useSharedValue(0);
+  const fromX = useSharedValue(0);
+  const fromY = useSharedValue(0);
   const width = useSharedValue(1); // the page area
   const height = useSharedValue(1);
   // While the menu is open PageTurnView draws the page smaller (`shrink`): its scale about the centre and its shift
@@ -309,14 +331,21 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
         startY.set(start.y);
         downX.set(x0);
         downY.set(y0);
+        // The catch-up starts here, from where the finger is as the drag takes hold, not from where it came down:
+        // the pan reports nothing until the finger has moved past activeOffsetX, and measured from the touch that
+        // much of the catch-up would show at once, on the first frame. So the first frame is the page as it lay.
+        fromX.set(at.x);
+        fromY.set(at.y);
         scheduleOnRN(beginDrag, d);
       }
       if (d === 0) return;
       // The finger: where it came down plus how far it has travelled. Not e.x and e.y, which jump when a second
       // finger touches the page or one lifts (to the newest finger, or the fingers' middle); the travel does not.
+      // (On a device the pan's travel restarts from 0 as it activates, so "came down" is in effect where it
+      // activated. The finger comes out the same either way.)
       const x = downX.get() + e.translationX / s;
       const y = downY.get() + e.translationY / s;
-      const drawn = heldPoint(startX.get(), startY.get(), downX.get(), downY.get(), x, y, sheet.w, d === 1 ? CATCH_UP : CATCH_UP_BACK);
+      const drawn = heldPoint(startX.get(), startY.get(), fromX.get(), fromY.get(), x, y, sheet.w, d === 1 ? CATCH_UP : CATCH_UP_BACK);
       fx.set(drawn.x);
       fy.set(drawn.y);
     },
@@ -339,7 +368,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
       // carries on the way the page goes has no seam. One that goes against it (say, a turn that commits while
       // the finger was moving back) starts from rest: Reanimated drops a starting speed away from the target.
       const rate = d === 1 ? CATCH_UP : CATCH_UP_BACK;
-      const v = heldVelocity(startX.get(), startY.get(), downX.get(), downY.get(), x, y, e.velocityX / s, e.velocityY / s, sheet.w, rate);
+      const v = heldVelocity(startX.get(), startY.get(), fromX.get(), fromY.get(), x, y, e.velocityX / s, e.velocityY / s, sheet.w, rate);
       // The shape depends on both springs, so the turn lands only when both have finished: landing on the first
       // would flatten a page the other is still lifting.
       settling.set(2);
@@ -374,7 +403,9 @@ export const usePageScrollEvents = () => useContext(PageScrollContext);
  * newly shown page opens at the top. `renderPage(index, minHeight)` draws a page; with `minHeight` it must be
  * a static, non-scrolling copy (used for the lifted paper of the layered curl, which is only looked at).
  * `bleed` is how far the GPU curl may draw past the page area on each side (to the edges of the screen), so
- * that the frame never seems to cut it off. Views drawn after this one, such as a footer, still draw over it.
+ * that the frame never seems to cut it off; while the page is shrunk the canvas reaches further, to still meet
+ * those edges (canvasBleed). The layered curl's lifted paper is not clipped at all. Views drawn after this one,
+ * such as a footer, still draw over both.
  */
 export function PageTurnView({
   turn,
@@ -446,7 +477,14 @@ export function PageTurnView({
     return () => cancelAnimationFrame(id);
   }, [coming]);
   const pagesStyle = useAnimatedStyle(() => ({ transform: [{ translateY: zoomY.get() }, { scale: zoom.get() }] }));
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: zoomY.get() }, { scale: zoom.get() }] }));
   const curlStyle = useAnimatedStyle(() => ({ transform: [{ translateY: zoomY.get() }, { scale: zoom.get() }] }));
+  // The canvas shrinks with the page, so while the menu is open it reaches further, to still meet the screen's
+  // edges. Worked out for the shrink's final scale: while it eases in, the page is larger and the canvas reaches past them.
+  const canvasEdges = useMemo(
+    () => (shrunk ? canvasBleed(bleed, size.w, size.h, shrinkScale, shrinkShift) : bleed),
+    [shrunk, bleed, size.w, size.h, shrinkScale, shrinkShift],
+  );
 
   // Textures of the current, previous and next pages, captured while the reader is at rest, so a turn
   // starts with both pages ready and does no work while the finger is down.
@@ -530,6 +568,9 @@ export function PageTurnView({
   const front = leaf !== null && textures.key === key && !dirty.has(leaf) ? textures.images[leaf] : undefined;
   const under = textures.key === key && !dirty.has(base) ? textures.images[base] : undefined;
   const gpu = skia !== null && front !== undefined && under !== undefined;
+  // The leaf of a layered turn, whose lifted paper is drawn over the pages: at once on a forward turn, and a frame
+  // late on a turn back, when the leaf itself rises (see `risen`).
+  const lifted = leaf !== null && !gpu && (!turningBack || risen === leaf) ? leaf : null;
   const curlStatus =
     skia === null
       ? 'Skia unavailable: layered curl'
@@ -561,7 +602,7 @@ export function PageTurnView({
           setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
         }}
       >
-        {/* The pages, the layered curl with them and the shadow under them are clipped to the page area. */}
+        {/* The pages, the flat part of a layered curl and its shadows, and the shadow under the pages are clipped to the page area. */}
         <View style={styles.pages} pointerEvents="box-none">
           <Animated.View style={[StyleSheet.absoluteFill, pagesStyle]} pointerEvents="box-none">
             {skia ? <PageShadow shadow={drop} /> : null}
@@ -573,6 +614,11 @@ export function PageTurnView({
               // being read while it still lies flat: with the GPU curl it stays under (the canvas, whose first frame
               // comes a little after it appears, draws it); with the layered curl it rises a frame later (`risen`).
               const raised = turning && (turningBack ? !gpu && risen === index : true);
+              // Screen readers reach only the pages shown as themselves: the page at rest, and the two pages of a
+              // layered turn. A preloaded neighbour (behind the page, for its texture) and the leaf of a GPU turn (a
+              // flat page under the canvas, which draws it from its texture) are hidden from them. Capture does not
+              // depend on this.
+              const hidden = !resting || (turning && gpu);
               return (
                 <View
                   key={index}
@@ -580,28 +626,40 @@ export function PageTurnView({
                   testID={`page-${index}`}
                   collapsable={false}
                   pointerEvents={turning || !resting ? 'none' : 'auto'}
+                  accessibilityElementsHidden={hidden}
+                  importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
                   style={[StyleSheet.absoluteFill, raised && styles.turningLeaf, !resting && styles.preloaded]}
                 >
                   <PageShadowContext.Provider value={skia === null}>
-                    <PageFold
-                      hold={curled ? hold : rest}
-                      size={size}
-                      sheet={sheet}
-                      paper={paper}
-                      page={renderPage(index)}
-                      // The lifted paper never carries the page's drop shadow: it would show as a second sheet on the flap.
-                      back={curled ? <PageShadowContext.Provider value={false}>{renderPage(index, size.h)}</PageShadowContext.Provider> : undefined}
-                    />
+                    <PageFold hold={curled ? hold : rest} size={size} sheet={sheet} page={renderPage(index)} shadows={curled} />
                   </PageShadowContext.Provider>
                 </View>
               );
             })}
           </Animated.View>
         </View>
-        {/* The GPU curl is not clipped, so it can draw past the page area (bleed). It shrinks with the pages. */}
+        {/* The layered curl's lifted paper is not clipped, so like the GPU curl it can go past the page area. It shrinks with the pages. */}
+        {lifted !== null ? (
+          <Animated.View
+            style={[StyleSheet.absoluteFill, liftStyle]}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <LiftedPaper
+              hold={hold}
+              size={size}
+              sheet={sheet}
+              paper={paper}
+              // The lifted paper never carries the page's drop shadow: it would show as a second sheet on the flap.
+              back={<PageShadowContext.Provider value={false}>{renderPage(lifted, size.h)}</PageShadowContext.Provider>}
+            />
+          </Animated.View>
+        ) : null}
+        {/* The GPU curl is not clipped either: it draws past the page area (bleed). It shrinks with the pages. */}
         {skia ? (
           <Animated.View style={[StyleSheet.absoluteFill, curlStyle]} pointerEvents="none">
-            {gpu ? <skia.SkiaCurl hold={hold} size={size} sheet={sheet} bleed={bleed} paper={paper} front={front} under={under} /> : null}
+            {gpu ? <skia.SkiaCurl hold={hold} size={size} sheet={sheet} bleed={canvasEdges} paper={paper} front={front} under={under} /> : null}
           </Animated.View>
         ) : null}
         {CURL_DEBUG_LABEL ? (
@@ -622,7 +680,7 @@ const styles = StyleSheet.create({
   leaf: { borderRadius: 4 },
   spine: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 },
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
-  // Not clipped: the GPU curl draws past the page area (bleed). The pages are clipped by `pages`.
+  // Not clipped: the GPU curl (bleed) and the layered curl's lifted paper draw past the page area. The pages are clipped by `pages`.
   turnArea: { flex: 1 },
   pages: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden' },
   turningLeaf: { zIndex: 1 },

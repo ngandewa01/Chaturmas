@@ -17,14 +17,14 @@ jest.mock('@expo/vector-icons', () => {
 let mockParams: { page?: string } = {};
 jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() }, useLocalSearchParams: () => mockParams }));
 // The page turn is the real one; what the reader gives it is kept, for the tests to read.
-const mockTurnProps: { bleed?: unknown }[] = [];
+const mockTurnProps: { bleed?: unknown; shrink?: unknown }[] = [];
 jest.mock('@/components/BookPage', () => {
   const actual = jest.requireActual('@/components/BookPage');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { createElement } = require('react');
   return {
     ...actual,
-    PageTurnView: (props: { bleed?: unknown }) => {
+    PageTurnView: (props: { bleed?: unknown; shrink?: unknown }) => {
       mockTurnProps.push(props);
       return createElement(actual.PageTurnView, props);
     },
@@ -224,6 +224,21 @@ describe('Kindle-style reading: the page first, the menu on a tap', () => {
     await open({ top: 24, left: 6, right: 10, bottom: 16 });
     // Past the page's margin (8) and the safe area on each side, and the one-line status (32) below the page.
     expect(mockTurnProps[mockTurnProps.length - 1].bleed).toEqual({ left: 8 + 6, right: 8 + 10, top: 8 + 24, bottom: 32 + 16 });
+    jest.useRealTimers();
+  });
+
+  it('measures the status line under the page, which grows with the system font size, for the curl and the menu', async () => {
+    jest.useFakeTimers();
+    mockTurnProps.length = 0;
+    const q = await open({ top: 24, left: 6, right: 10, bottom: 16 });
+    const last = () => mockTurnProps[mockTurnProps.length - 1];
+    // At a large font size the line is taller than its least height (32): the curl reaches over all of it.
+    await fireEvent(q.getByTestId('reader-menu-toggle'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 50 } } });
+    expect(last().bleed).toEqual({ left: 8 + 6, right: 8 + 10, top: 8 + 24, bottom: 50 + 16 });
+    // The menu's shrink uses the measured line too: its bottom panel (120 high until measured) covers the page by
+    // its height less the line's.
+    await fireEvent.press(q.getByTestId('reader-menu-toggle'));
+    expect(last().shrink).toEqual({ top: 128, bottom: 120 - 50 });
     jest.useRealTimers();
   });
 

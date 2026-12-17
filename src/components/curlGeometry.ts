@@ -243,8 +243,8 @@ export function grabPoint(x: number, y: number, w: number, h: number) {
 /**
  * Where the held point is drawn while the finger is down. It starts where it is (so the curl grows from
  * nothing) and catches up with the finger, which then keeps it underneath. `start` is the point's place when
- * the drag began, `from` the finger then, (x, y) the finger now, and `rate` how quickly it catches up
- * (CATCH_UP, or CATCH_UP_BACK for a turn back).
+ * the drag took hold, `from` the finger then (not where it came down: the first frame must be `start` itself),
+ * (x, y) the finger now, and `rate` how quickly it catches up (CATCH_UP, or CATCH_UP_BACK for a turn back).
  */
 export function heldPoint(startX: number, startY: number, fromX: number, fromY: number, x: number, y: number, w: number, rate = CATCH_UP) {
   'worklet';

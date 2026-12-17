@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import { cleanup, render } from '@testing-library/react-native';
-import { PageFold, ROLL_STRIPS, stripPlacement, type CurlHold } from '@/components/PageCurl';
+import { LiftedPaper, PageFold, ROLL_STRIPS, stripPlacement, type CurlHold } from '@/components/PageCurl';
 import { ROLL_MAX, curlPose } from '@/components/curlGeometry';
 
 afterEach(async () => {
@@ -49,9 +49,15 @@ describe('the layered curl', () => {
     });
     try {
       const hold = pulled(120);
-      await render(<PageFold hold={hold} size={SIZE} sheet={SIZE} paper="#fff" page={<Text>front</Text>} back={<Text>back</Text>} />);
-      // The fold's frame (3), the flap and its shadow, and three for each strip of the roll.
-      expect(updaters.length).toBeGreaterThanOrEqual(5 + 3 * ROLL_STRIPS);
+      await render(
+        <>
+          <PageFold hold={hold} size={SIZE} sheet={SIZE} page={<Text>front</Text>} shadows />
+          <LiftedPaper hold={hold} size={SIZE} sheet={SIZE} paper="#fff" back={<Text>back</Text>} />
+        </>,
+      );
+      // In each part the fold's frame (3); in the page, the roll's shadow and the flap's; in the lifted paper, the
+      // flap and three for each strip of the roll.
+      expect(updaters.length).toBeGreaterThanOrEqual(2 * 3 + 2 + 1 + 3 * ROLL_STRIPS);
       for (const updater of updaters) {
         expect(updater.__closure).toBeDefined(); // the worklets Babel plugin has run, as in the app
         const inputs = followed(updater.__closure);
@@ -63,7 +69,7 @@ describe('the layered curl', () => {
   });
 
   it('keeps the static copies of the page to the paper, even a copy whose text runs past its foot', async () => {
-    const q = await render(<PageFold hold={pulled(120)} size={SIZE} sheet={SIZE} paper="#fff" page={<Text>front</Text>} back={<Text>back</Text>} />);
+    const q = await render(<LiftedPaper hold={pulled(120)} size={SIZE} sheet={SIZE} paper="#fff" back={<Text>back</Text>} />);
     const copies = q.container.queryAll((n) => n.props.importantForAccessibility === 'no-hide-descendants');
     expect(copies.length).toBeGreaterThanOrEqual(ROLL_STRIPS + 1); // one in each strip of the roll, one on the flap
     for (const copy of copies) expect(StyleSheet.flatten(copy.props.style).overflow).toBe('hidden');

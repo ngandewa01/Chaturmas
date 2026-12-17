@@ -13,6 +13,10 @@ import { BACK_INK, ROLL_MAX, curlPose, rollLight, type CurlPose } from './curlGe
  * foreshortened by the cosine of its angle round the roll, which also mirrors the ones turned over) and the
  * flap (the page mirrored, x < 0 again). Only transforms and opacities animate. It is coarser than the shader:
  * the light on the roll steps from strip to strip.
+ *
+ * It comes in two parts, drawn in different layers: PageFold, the page in its place (the part lying flat, and
+ * the shadows on the page area), and LiftedPaper, the roll and the flap, which must not be clipped to the page
+ * area: like the GPU curl, they go past it.
  */
 
 export type PageSize = { w: number; h: number };
@@ -155,45 +159,48 @@ function RollStrip({
   );
 }
 
+/** The flap's place in the fold's frame: the paper past the roll, mirrored across the fold and set back by the half turn (pi r). */
+function useFlap(hold: CurlHold, sheet: PageSize) {
+  return useAnimatedStyle(() => {
+    const c = holdPose(hold, sheet);
+    return { opacity: c.ok ? 1 : 0, transform: [{ translateX: c.ok ? Math.PI * c.r : 0 }, { scaleX: -1 }] };
+  });
+}
+
+/** The windows of the fold's frame. A window's right edge is on the fold line (x = 0 in the frame), so no size ever animates. */
+function frameWindows(size: PageSize) {
+  const reach = foldReach(size.w, size.h);
+  return { reach, half: { left: -reach, top: -reach, width: reach, height: 2 * reach }, origin: { left: reach, top: reach }, area: { width: size.w, height: size.h } };
+}
+
 /**
- * A page that can curl. `page` is the live page (it keeps its own state and scroll), `back` a static copy
- * used for the lifted paper; give it only while the page is turning. `size` is the page area, `sheet` the
- * paper within it (from the same corner). While the pose is flat the page lies flat, identical to a plain
+ * A page that can curl, in its place: the part of it still lying flat and, while it curls (`shadows`), the curl's
+ * shadows, kept to the page area as the shader keeps them. The paper lifted off it is drawn by LiftedPaper, in a
+ * layer of its own. `page` is the live page (it keeps its own state and scroll). `size` is the page area, `sheet`
+ * the paper within it (from the same corner). While the pose is flat the page lies flat, identical to a plain
  * full-size view.
  */
 export function PageFold({
   hold,
   size,
   sheet,
-  paper,
   page,
-  back,
+  shadows = false,
 }: {
   hold: CurlHold;
   size: PageSize;
   sheet: PageSize;
-  paper: string;
   page: React.ReactNode;
-  back?: React.ReactNode;
+  shadows?: boolean;
 }) {
-  const reach = foldReach(size.w, size.h);
-  const strip = (Math.PI * ROLL_MAX * sheet.w) / ROLL_STRIPS; // the paper one strip carries on a full-size roll
   const frame = useFoldFrame(hold, sheet, size);
-  // The flap: the paper past the roll, mirrored across the fold and set back by the half turn (pi r).
-  const flap = useAnimatedStyle(() => {
-    const c = holdPose(hold, sheet);
-    return { opacity: c.ok ? 1 : 0, transform: [{ translateX: c.ok ? Math.PI * c.r : 0 }, { scaleX: -1 }] };
-  });
+  const flap = useFlap(hold, sheet);
   // The roll's shadow on the page underneath, along its outline, growing in with the curl.
   const cast = useAnimatedStyle(() => {
     const c = holdPose(hold, sheet);
     return { opacity: c.ok ? Math.min(1, c.r / 12) : 0, transform: [{ translateX: c.ok ? c.r : 0 }] };
   });
-
-  // A window's right edge is on the fold line (x = 0 in the frame), so no size ever animates.
-  const half = { left: -reach, top: -reach, width: reach, height: 2 * reach };
-  const origin = { left: reach, top: reach };
-  const area = { width: size.w, height: size.h };
+  const { reach, half, origin, area } = frameWindows(size);
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -205,41 +212,68 @@ export function PageFold({
           </Animated.View>
         </View>
       </Animated.View>
-      {back ? (
-        <>
-          {/* Shadows, kept to the page area as the shader keeps them: the roll's on the page underneath, and the flap's on the flat page. */}
-          <View pointerEvents="none" style={[styles.window, { left: 0, top: 0 }, area]}>
-            <Animated.View style={[styles.anchor, frame.frame]}>
-              <Animated.View style={[styles.cast, { top: -reach, height: 2 * reach }, cast]} />
-              <View style={[styles.window, half]}>
-                <Animated.View style={[styles.anchor, origin, flap]}>
-                  <Animated.View style={[styles.anchor, frame.upright]}>
-                    <Animated.View style={[styles.sheet, area, frame.place]}>
-                      <View style={[styles.cover, styles.flapShadow, paperShape(sheet)]} />
-                    </Animated.View>
-                  </Animated.View>
-                </Animated.View>
-              </View>
-            </Animated.View>
-          </View>
-          {/* The lifted paper, free to go past the page area like the GPU curl. */}
-          <Animated.View pointerEvents="none" style={[styles.anchor, frame.frame]}>
-            {Array.from({ length: ROLL_STRIPS }, (_, k) => (
-              <RollStrip key={k} k={k} strip={strip} reach={reach} hold={hold} size={size} sheet={sheet} paper={paper} frame={frame} back={back} />
-            ))}
+      {shadows ? (
+        // Shadows, kept to the page area as the shader keeps them: the roll's on the page underneath, and the flap's on the flat page.
+        <View pointerEvents="none" testID="curl-shadows" style={[styles.window, { left: 0, top: 0 }, area]}>
+          <Animated.View style={[styles.anchor, frame.frame]}>
+            <Animated.View style={[styles.cast, { top: -reach, height: 2 * reach }, cast]} />
             <View style={[styles.window, half]}>
               <Animated.View style={[styles.anchor, origin, flap]}>
                 <Animated.View style={[styles.anchor, frame.upright]}>
                   <Animated.View style={[styles.sheet, area, frame.place]}>
-                    <Copy>{back}</Copy>
-                    <View style={[styles.cover, paperShape(sheet), { backgroundColor: paper, opacity: 1 - BACK_INK }]} />
+                    <View style={[styles.cover, styles.flapShadow, paperShape(sheet)]} />
                   </Animated.View>
                 </Animated.View>
               </Animated.View>
             </View>
           </Animated.View>
-        </>
+        </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The paper lifted off a curling page: the roll (ROLL_STRIPS strips) and the flap, each showing `back`, a static
+ * copy of the page. It is drawn over the pages in a layer that is not clipped to the page area, so that like the
+ * GPU curl it can go past it (to the screen's edges, and under the bars). `hold`, `size` and `sheet` are those of
+ * the curling page's PageFold.
+ */
+export function LiftedPaper({
+  hold,
+  size,
+  sheet,
+  paper,
+  back,
+}: {
+  hold: CurlHold;
+  size: PageSize;
+  sheet: PageSize;
+  paper: string;
+  back: React.ReactNode;
+}) {
+  const strip = (Math.PI * ROLL_MAX * sheet.w) / ROLL_STRIPS; // the paper one strip carries on a full-size roll
+  const frame = useFoldFrame(hold, sheet, size);
+  const flap = useFlap(hold, sheet);
+  const { reach, half, origin, area } = frameWindows(size);
+
+  return (
+    <View pointerEvents="none" testID="lifted-paper" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[styles.anchor, frame.frame]}>
+        {Array.from({ length: ROLL_STRIPS }, (_, k) => (
+          <RollStrip key={k} k={k} strip={strip} reach={reach} hold={hold} size={size} sheet={sheet} paper={paper} frame={frame} back={back} />
+        ))}
+        <View style={[styles.window, half]}>
+          <Animated.View style={[styles.anchor, origin, flap]}>
+            <Animated.View style={[styles.anchor, frame.upright]}>
+              <Animated.View style={[styles.sheet, area, frame.place]}>
+                <Copy>{back}</Copy>
+                <View style={[styles.cover, paperShape(sheet), { backgroundColor: paper, opacity: 1 - BACK_INK }]} />
+              </Animated.View>
+            </Animated.View>
+          </Animated.View>
+        </View>
+      </Animated.View>
     </View>
   );
 }

@@ -59,11 +59,13 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
   const [headerHeight, setHeaderHeight] = useState(128); // the header sits over the pages, which keep room for it
   // The GPU curl may draw past the page to the edges of the screen, under the system bars and over the status line
   // below the page, so the frame never cuts it off: a flap lifted by a finger below the corner it holds rises well
-  // above the page. The status line's text, drawn later, stays on top of the paper.
+  // above the page. The status line's text, drawn later, stays on top of the paper. The status line is measured:
+  // it is at least STATUS_HEIGHT high, and grows with the system font size.
   const insets = useSafeAreaInsets();
+  const [statusHeight, setStatusHeight] = useState(STATUS_HEIGHT);
   const bleed = useMemo(
-    () => ({ left: space.xs + insets.left, right: space.xs + insets.right, top: space.xs + insets.top, bottom: STATUS_HEIGHT + insets.bottom }),
-    [space.xs, insets.left, insets.right, insets.top, insets.bottom],
+    () => ({ left: space.xs + insets.left, right: space.xs + insets.right, top: space.xs + insets.top, bottom: statusHeight + insets.bottom }),
+    [space.xs, insets.left, insets.right, insets.top, insets.bottom, statusHeight],
   );
 
   // The outer edges of the page turn it (and put the menu away); the middle shows or hides the menu.
@@ -126,7 +128,7 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
         <View style={{ flex: 1, paddingHorizontal: isBook ? space.xs : space.md, paddingBottom: isBook ? 0 : space.xs, paddingTop: isBook ? space.xs : 0 }}>
           <CrossFade keyValue={layout}>
             {isBook ? (
-              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${fontKey}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu && !showSettings ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} bleed={bleed} />
+              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${fontKey}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu && !showSettings ? { top: headerHeight, bottom: Math.max(0, footerHeight - statusHeight) } : null} bleed={bleed} />
             ) : (
               <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} topInset={headerHeight} />
             )}
@@ -135,6 +137,7 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
 
         {isBook ? (
           <Pressable
+            onLayout={(e) => setStatusHeight(e.nativeEvent.layout.height)}
             onPress={() => (menu ? closeMenu() : setMenu(true))}
             accessibilityRole="button"
             accessibilityLabel={menu ? 'मेनू लपवा' : 'मेनू दाखवा'}
@@ -233,7 +236,7 @@ const MEASURE = 560;
  * this much on each side and the same padding goes back inside it: the text keeps its margins, the ink gets room.
  */
 const INK_OVERHANG = 8;
-/** Height of the one-line footer under the page. */
+/** Least height of the one-line footer under the page. It grows with the system font size, so the reader measures it. */
 const STATUS_HEIGHT = 32;
 
 /** One page of the book: its blocks from the generated manifest (see PageBlocks), scrolling inside the page if they do not fit. */
