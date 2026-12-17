@@ -29,6 +29,20 @@ const TRAVEL = 0.85;
 // The page moves across the screen, so it uses ease-in-out rather than the UI ease-out.
 const turnEasing = Easing.bezier(0.77, 0, 0.175, 1);
 
+/** Whether a page draws its own stacked edges. The GPU curl turns this off and draws one fixed stack instead. */
+const PageEdgesContext = React.createContext(true);
+
+/** The stacked page edges on the fore-edge and bottom, drawn back to front: each sits a little further out than the one above it. */
+function PageEdges({ color }: { color: string }) {
+  return (
+    <>
+      {[EDGE, (EDGE * 2) / 3, EDGE / 3].map((offset) => (
+        <View key={offset} style={[styles.edge, { top: offset / 2, right: EDGE - offset, bottom: EDGE - offset, backgroundColor: color }]} />
+      ))}
+    </>
+  );
+}
+
 /**
  * One printed page: paper leaf over a few stacked page edges, a shade towards the spine,
  * a running head with the book title and the page number at the foot.
@@ -49,15 +63,10 @@ export function BookPage({
 }) {
   const { space, drop } = useAppTheme();
   const grows = minHeight !== undefined;
+  const ownEdges = React.useContext(PageEdgesContext);
   return (
     <View style={grows ? { minHeight } : styles.wrap}>
-      {/* Stacked page edges, drawn back to front: each sits a little further out than the one above it. */}
-      {[EDGE, (EDGE * 2) / 3, EDGE / 3].map((offset) => (
-        <View
-          key={offset}
-          style={[styles.edge, { top: offset / 2, right: EDGE - offset, bottom: EDGE - offset, backgroundColor: paper.edge }]}
-        />
-      ))}
+      {ownEdges ? <PageEdges color={paper.edge} /> : null}
       <View
         style={[
           styles.leaf,
@@ -288,12 +297,15 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
 export function PageTurnView({
   turn,
   paper,
+  edgeColor,
   renderKey,
   renderPage,
 }: {
   turn: ReturnType<typeof usePageTurn>;
   /** Colour of the page's underside. */
   paper: string;
+  /** Colour of the stacked page edges (the GPU curl draws them once, fixed, so the curl sweeps over them). */
+  edgeColor: string;
   /** Changes whenever a page would look different (text size, spacing, paper): page textures are rebuilt. */
   renderKey: string;
   renderPage: (index: number, minHeight?: number) => React.ReactNode;
@@ -368,6 +380,7 @@ export function PageTurnView({
           setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
         }}
       >
+        {skia ? <PageEdges color={edgeColor} /> : null}
         {shown.map((index) => {
           const turning = index === leaf;
           const resting = index === base || turning;
@@ -380,6 +393,7 @@ export function PageTurnView({
               pointerEvents={turning || !resting ? 'none' : 'auto'}
               style={[StyleSheet.absoluteFill, turning && styles.turningLeaf, !resting && styles.preloaded]}
             >
+              <PageEdgesContext.Provider value={skia === null}>
               <PageFold
                 p={curled ? p : flat}
                 grab={grab}
@@ -389,6 +403,7 @@ export function PageTurnView({
                 page={renderPage(index)}
                 back={curled ? renderPage(index, size.h) : undefined}
               />
+              </PageEdgesContext.Provider>
             </View>
           );
         })}

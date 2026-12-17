@@ -19,7 +19,7 @@ half4 over(half4 top, half4 bottom) { return top + bottom * (1.0 - top.a); }
 
 // A page texel seen from behind: the printed text shows faintly, mirrored, through the paper.
 half4 underside(half4 c, float lit, float shine) {
-  half3 col = mix(c.rgb, half3(paper) * c.a, 0.70);
+  half3 col = mix(c.rgb, half3(paper) * c.a, 0.62);
   return half4(col * lit + half3(shine * c.a), c.a);
 }
 
@@ -33,7 +33,7 @@ half4 main(float2 p) {
     if (lift > 0.0) {                      // the flap: paper past the roll, lying back over the page
       float2 srcF = p + n * (PI * R - 2.0 * s);
       if (inside(srcF)) {
-        float lit = 0.86 + 0.08 * (1.0 - exp(s / (R * 3.0)));   // ends where the roll's shading begins, so there is no line between them
+        float lit = 0.92 + 0.06 * (1.0 - exp(s / (R * 3.0)));   // ends where the roll's shading begins, so there is no line between them
         half4 flap = underside(front.eval(srcF), lit, 0.0);
         float edge = min(min(srcF.x, size.x - srcF.x), min(srcF.y, size.y - srcF.y));
         flap = shade(flap, 0.90 + 0.10 * clamp(edge / 3.0, 0.0, 1.0));    // the paper's edge reads as a thin line
@@ -61,12 +61,12 @@ half4 main(float2 p) {
     float2 src2 = p + n * (R * t2 - s);
     if (inside(src2)) {
       float st = max(sin(t2), 0.0);
-      half4 top = underside(front.eval(src2), 0.86 + 0.12 * st, 0.0);   // continuous with the flap; the outer silhouette is the only edge
+      half4 top = underside(front.eval(src2), 0.92 + 0.08 * st, 0.0);   // continuous with the flap; the outer silhouette is the only edge
       return over(top, lower);
     }
     return lower;
   }
 
-  float shadow = 0.34 * exp(-(s - R) / (R * 0.9));   // the next page, shadowed by the roll
+  float shadow = 0.38 * exp(-(s - R) / (R * 2.4));   // the next page, shadowed by the roll
   return shade(under.eval(p), 1.0 - shadow);
 }

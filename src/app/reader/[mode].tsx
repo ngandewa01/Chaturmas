@@ -94,7 +94,7 @@ export default function ReaderScreen() {
         <View style={{ flex: 1, paddingHorizontal: space.md, paddingBottom: space.xs, paddingTop: isBook ? headerHeight : 0 }}>
           <CrossFade keyValue={`${mode}-${layout}`}>
             {isBook ? (
-              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${mode}`} renderPage={renderPage} />
+              <PageTurnView turn={turn} paper={paper.page} edgeColor={paper.edge} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${mode}`} renderPage={renderPage} />
             ) : (
               <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} topInset={headerHeight} />
             )}
