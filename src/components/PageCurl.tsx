@@ -19,8 +19,8 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 /** How far the pulled corner rises as the turn progresses, as a fraction of the page height. */
 export const LIFT = 0.16;
 
-export const ROLL_R = 30;
-export const ROLL_STRIPS = 10;
+export const ROLL_R = 34;
+export const ROLL_STRIPS = 16;
 const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one strip
 
 /**
@@ -71,7 +71,9 @@ const STRIPS = Array.from({ length: ROLL_STRIPS }, (_, k) => {
     scale: Math.cos(theta),
     facing,
     // lit at the top of the roll, darker as it turns away from the light
-    shade: facing ? 0.1 * (1 - Math.sin(theta)) : 0.16 * (1 - Math.sin(theta)),
+    // Smooth falloff: a soft highlight where the paper faces the light, shadow as it turns away.
+    shade: (facing ? 0.12 : 0.2) * Math.pow(1 - Math.sin(theta), 1.6),
+    light: facing ? 0.3 * Math.pow(Math.sin(theta), 10) : 0,
   };
 });
 
@@ -148,8 +150,9 @@ export function PageFold({
                       </Animated.View>
                     </View>
                   </Animated.View>
-                  <View style={[StyleSheet.absoluteFill, { backgroundColor: t.facing ? '#000' : paper, opacity: t.facing ? t.shade : 0.8 }]} />
-                  {!t.facing ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: t.shade }]} /> : null}
+                  {!t.facing ? <View style={[StyleSheet.absoluteFill, { backgroundColor: paper, opacity: 0.74 }]} /> : null}
+                  <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: t.shade }]} />
+                  {t.light > 0.01 ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: t.light }]} /> : null}
                 </View>
               ))}
             </Animated.View>
@@ -161,7 +164,10 @@ export function PageFold({
                   <View style={[styles.underside, { backgroundColor: paper }]} />
                 </Animated.View>
               </Animated.View>
-              {/* A hairline on the edge hides the rough line a rotated clip can leave. */}
+              {/* The underside darkens towards the roll, fading with distance from the fold. */}
+              {FALLOFF.map((alpha, i) => (
+                <View key={i} style={[styles.band, { right: i * BAND, opacity: alpha }]} />
+              ))}
               <View style={styles.crease} />
             </Animated.View>
           </>
@@ -171,6 +177,8 @@ export function PageFold({
   );
 }
 
+const BAND = 7;
+const FALLOFF = [0.2, 0.15, 0.11, 0.08, 0.05, 0.03]; // alpha of each band, from the fold outwards
 const EDGE = 8; // keep in step with BookPage: room for the stacked page edges
 
 const styles = StyleSheet.create({
@@ -191,5 +199,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.25)',
     boxShadow: '8px 0 20px 2px rgba(0, 0, 0, 0.3)',
   },
+  band: { position: 'absolute', top: 0, bottom: 0, width: BAND, backgroundColor: '#000' },
   crease: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 1.5, backgroundColor: 'rgba(0, 0, 0, 0.16)' },
 });
