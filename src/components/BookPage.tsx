@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { type SharedValue, Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { AppText } from './AppText';
@@ -21,32 +21,23 @@ const DEVANAGARI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७
 /** Page numbers in Devanagari digits, as printed in Marathi books. */
 export const toDevanagari = (n: number) => String(n).replace(/\d/g, (d) => DEVANAGARI_DIGITS[Number(d)]);
 
-const EDGE = 8; // room for the stacked page edges on the fore-edge and bottom
 const TURN_MS = 520;
 const PENDING = 2;
-/** How much the pages shrink while the menu is open, and the gap between a page and its neighbour. */
-const PEEK_SHRINK = 0.24;
-const PEEK_GAP = 14;
-const peekEasing = Easing.bezier(0.23, 1, 0.32, 1); // ease-out: the strip answers the tap at once
+/** Space left above and below the page while the menu is open. */
+const SHRINK_MARGIN = 12;
+const shrinkEasing = Easing.bezier(0.23, 1, 0.32, 1); // ease-out: the strip answers the tap at once
 /** Finger travel, as a fraction of the page width, that carries a turn from start to finish. */
 const TRAVEL = 0.85;
 // The page moves across the screen, so it uses ease-in-out rather than the UI ease-out.
 const turnEasing = Easing.bezier(0.77, 0, 0.175, 1);
 
-/** Whether a page draws its own stacked edges. The GPU curl turns this off and draws one fixed stack instead. */
-const PageEdgesContext = React.createContext(true);
-
-/** The stacked page edges on the fore-edge and bottom, drawn back to front: each sits a little further out than the one above it. */
-function PageEdges({ color, shadow }: { color: string; shadow?: string }) {
-  return (
-    <>
-      {shadow ? <View style={[styles.fixedShadow, { boxShadow: shadow }]} /> : null}
-      {[EDGE, (EDGE * 2) / 3, EDGE / 3].map((offset) => (
-        <View key={offset} style={[styles.edge, { top: offset / 2, right: EDGE - offset, bottom: EDGE - offset, backgroundColor: color }]} />
-      ))}
-    </>
-  );
+/** The soft shadow under the flat page (the GPU curl draws it once, fixed, behind the page that sweeps over it). */
+function PageShadow({ shadow }: { shadow: string }) {
+  return <View style={[styles.fixedShadow, { boxShadow: shadow }]} />;
 }
+
+/** Whether a page draws its own shadow. The GPU curl turns this off and draws one fixed shadow instead. */
+const PageShadowContext = React.createContext(true);
 
 /**
  * One printed page: paper leaf over a few stacked page edges, a shade towards the spine,
@@ -68,10 +59,9 @@ export function BookPage({
 }) {
   const { space, drop } = useAppTheme();
   const grows = minHeight !== undefined;
-  const ownEdges = React.useContext(PageEdgesContext);
+  const ownShadow = React.useContext(PageShadowContext);
   return (
     <View style={grows ? { minHeight } : styles.wrap}>
-      {ownEdges ? <PageEdges color={paper.edge} /> : null}
       <View
         style={[
           styles.leaf,
@@ -83,7 +73,7 @@ export function BookPage({
             paddingLeft: space.xl,
             paddingRight: space.lg,
             // Drop shadow under the leaf, and an inset shade from the spine (left) edge.
-            boxShadow: `${ownEdges ? `${drop}, ` : ''}inset 22px 0 24px -16px ${paper.gutter}`,
+            boxShadow: `${ownShadow ? `${drop}, ` : ''}inset 22px 0 24px -16px ${paper.gutter}`,
           },
         ]}
       >
@@ -97,12 +87,6 @@ export function BookPage({
       </View>
     </View>
   );
-}
-
-/** Slides a page sideways as the menu opens (neighbours only: the current page has offset 0). */
-function PeekShift({ p, offset, children }: { p: SharedValue<number>; offset: number; children: React.ReactNode }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: offset * p.get() }] }));
-  return <Animated.View style={[StyleSheet.absoluteFill, style]} pointerEvents="box-none">{children}</Animated.View>;
 }
 
 /** Which part of the page a tap landed on: the outer 28% on each side turn the page, the middle opens the menu. */
@@ -316,21 +300,18 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
 export function PageTurnView({
   turn,
   paper,
-  edgeColor,
   renderKey,
   renderPage,
   onTapZone,
-  peek = false,
+  shrink = null,
 }: {
   turn: ReturnType<typeof usePageTurn>;
-  /** The menu is open: the pages shrink and the neighbouring pages show at the sides, as in a Kindle. */
-  peek?: boolean;
+  /** While the menu is open the page shrinks to sit between the top bar and the bottom panel (heights given). */
+  shrink?: { top: number; bottom: number } | null;
   /** A tap on the page: -1 the left edge, 0 the middle, 1 the right edge (see `tapZone`). */
   onTapZone?: (zone: -1 | 0 | 1) => void;
   /** Colour of the page's underside. */
   paper: string;
-  /** Colour of the stacked page edges (the GPU curl draws them once, fixed, so the curl sweeps over them). */
-  edgeColor: string;
   /** Changes whenever a page would look different (text size, spacing, paper): page textures are rebuilt. */
   renderKey: string;
   renderPage: (index: number, minHeight?: number) => React.ReactNode;
@@ -347,13 +328,19 @@ export function PageTurnView({
     },
   });
   const gesture = useSimultaneousGestures(turn.pan, tap);
-  // Peek: transforms only, so the pages are never resized and their textures stay valid.
+  // Shrink: transforms only, so the page is never resized and its textures stay valid. It scales about its centre,
+  // then moves so the centre sits midway between the two bars.
   const reduced = useReducedMotion();
-  const peekP = useSharedValue(0);
+  const shrinkP = useSharedValue(0);
+  const target = shrink ?? { top: 0, bottom: 0 };
+  const shrinkScale = size.h > 0 && shrink ? Math.min(1, Math.max(0.55, (size.h - target.top - target.bottom - 2 * SHRINK_MARGIN) / size.h)) : 1;
+  const shrinkShift = shrink ? (target.top - target.bottom) / 2 : 0;
   useEffect(() => {
-    peekP.set(reduced ? (peek ? 1 : 0) : withTiming(peek ? 1 : 0, { duration: 220, easing: peekEasing }));
-  }, [peek, reduced, peekP]);
-  const groupStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - PEEK_SHRINK * peekP.get() }] }));
+    shrinkP.set(reduced ? (shrink ? 1 : 0) : withTiming(shrink ? 1 : 0, { duration: 220, easing: shrinkEasing }));
+  }, [shrink, reduced, shrinkP]);
+  const groupStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: shrinkShift * shrinkP.get() }, { scale: 1 - (1 - shrinkScale) * shrinkP.get() }],
+  }));
 
   // Textures of the current, previous and next pages, captured while the reader is at rest, so a turn
   // starts with both pages ready and does no work while the finger is down.
@@ -439,20 +426,20 @@ export function PageTurnView({
         }}
       >
         <Animated.View style={[StyleSheet.absoluteFill, groupStyle]} pointerEvents="box-none">
-        {skia ? <PageEdges color={edgeColor} shadow={drop} /> : null}
+        {skia ? <PageShadow shadow={drop} /> : null}
         {shown.map((index) => {
           const turning = index === leaf;
           const resting = index === base || turning;
           const curled = turning && !gpu;
           return (
-            <PeekShift key={index} p={peekP} offset={index < base ? -(size.w + PEEK_GAP) : index > base && !turning ? size.w + PEEK_GAP : 0}>
             <View
+              key={index}
               ref={attach(index)}
               collapsable={false}
               pointerEvents={turning || !resting ? 'none' : 'auto'}
               style={[StyleSheet.absoluteFill, turning && styles.turningLeaf, !resting && styles.preloaded]}
             >
-              <PageEdgesContext.Provider value={skia === null}>
+              <PageShadowContext.Provider value={skia === null}>
               <PageFold
                 p={curled ? p : flat}
                 grab={grab}
@@ -462,9 +449,8 @@ export function PageTurnView({
                 page={renderPage(index)}
                 back={curled ? renderPage(index, size.h) : undefined}
               />
-              </PageEdgesContext.Provider>
+              </PageShadowContext.Provider>
             </View>
-            </PeekShift>
           );
         })}
         </Animated.View>
@@ -482,9 +468,8 @@ export function PageTurnView({
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
   grow: { flexGrow: 1 },
-  edge: { position: 'absolute', left: 0, borderTopRightRadius: 3, borderBottomRightRadius: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(60, 40, 20, 0.12)' },
-  fixedShadow: { position: 'absolute', left: 0, top: 0, right: EDGE, bottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
-  leaf: { marginRight: EDGE, marginBottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
+  fixedShadow: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 4 },
+  leaf: { borderRadius: 4 },
   spine: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 },
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
   turnArea: { flex: 1, overflow: 'hidden' },

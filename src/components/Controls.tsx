@@ -41,6 +41,81 @@ export function ReadingProgress({ value, label, compact = false }: { value: numb
   );
 }
 
+/**
+ * A page scrubber: drag the thumb (or tap the track) to pick a page, shown live while the finger is down and
+ * applied when it lifts. Screen readers get an adjustable control: swipe up or down to change page.
+ */
+export function PageScrubber({
+  count,
+  page,
+  onSeek,
+  onPreview,
+}: {
+  count: number;
+  page: number;
+  onSeek: (index: number) => void;
+  /** The page under the finger while dragging, or null when it lifts. */
+  onPreview?: (index: number | null) => void;
+}) {
+  const { colors, radius } = useAppTheme();
+  const [width, setWidth] = useState(0);
+  const [drag, setDrag] = useState<number | null>(null);
+  const shown = drag ?? page;
+  const frac = count > 1 ? shown / (count - 1) : 0;
+  const THUMB = 28;
+  const indexAt = (x: number) => (count > 1 && width > 0 ? Math.round(Math.min(1, Math.max(0, x / width)) * (count - 1)) : 0);
+  const move = (x: number) => {
+    const i = indexAt(x);
+    setDrag(i);
+    onPreview?.(i);
+  };
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel="पान निवडा"
+      accessibilityValue={{ min: 1, max: count, now: page + 1, text: `पान ${page + 1} / ${count}` }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'increment') onSeek(Math.min(count - 1, page + 1));
+        else onSeek(Math.max(0, page - 1));
+      }}
+      testID="page-scrubber"
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => move(e.nativeEvent.locationX)}
+      onResponderMove={(e) => move(e.nativeEvent.locationX)}
+      onResponderRelease={(e) => {
+        const i = indexAt(e.nativeEvent.locationX);
+        setDrag(null);
+        onPreview?.(null);
+        if (i !== page) onSeek(i);
+      }}
+      style={{ height: 48, justifyContent: 'center' }}
+    >
+      <View pointerEvents="none" style={{ height: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted }}>
+        <View style={{ width: `${frac * 100}%`, height: '100%', borderRadius: radius.pill, backgroundColor: colors.accent }} />
+      </View>
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: Math.max(0, frac * width - THUMB / 2) - (width > 0 ? Math.max(0, frac * width + THUMB / 2 - width) : 0),
+          width: THUMB,
+          height: THUMB,
+          borderRadius: THUMB / 2,
+          backgroundColor: colors.accent,
+          borderWidth: 3,
+          borderColor: colors.background,
+          boxShadow: drag !== null ? '0 2px 8px rgba(0,0,0,0.3)' : '0 1px 3px rgba(0,0,0,0.25)',
+        }}
+      />
+    </View>
+  );
+}
+
 /** Search field with an accessible label and a clear action. */
 export function SearchBar({ value, onChangeText, placeholder = 'शोधा', onSubmit }: { value: string; onChangeText: (v: string) => void; placeholder?: string; onSubmit?: () => void }) {
   const { colors, radius, space, touchTarget, iconSize, typography, inset } = useAppTheme();

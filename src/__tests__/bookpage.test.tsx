@@ -19,7 +19,7 @@ function Harness() {
       <Text testID="page">{String(turn.page)}</Text>
       <Text testID="next" onPress={turn.next}>next</Text>
       <Text testID="prev" onPress={turn.prev}>prev</Text>
-      <PageTurnView turn={turn} paper="#fff" edgeColor="#eee" renderKey="t" renderPage={(i) => <Text>{`leaf ${i}`}</Text>} />
+      <PageTurnView turn={turn} paper="#fff" renderKey="t" renderPage={(i) => <Text>{`leaf ${i}`}</Text>} />
     </>
   );
 }
@@ -77,7 +77,7 @@ function StubHarness() {
     <>
       <Text testID="next" onPress={turn.next}>next</Text>
       <Text testID="prev" onPress={turn.prev}>prev</Text>
-      <PageTurnView turn={turn} paper="#fff" edgeColor="#eee" renderKey="t" renderPage={(i) => <PageStub index={i} />} />
+      <PageTurnView turn={turn} paper="#fff" renderKey="t" renderPage={(i) => <PageStub index={i} />} />
     </>
   );
 }

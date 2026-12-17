@@ -27,7 +27,7 @@ function Harness({ renderKey = 'a' }: { renderKey?: string }) {
   return (
     <>
       <Text testID="next" onPress={turn.next}>next</Text>
-      <PageTurnView turn={turn} paper="#fff" edgeColor="#eee" renderKey={renderKey} renderPage={(i) => <Text>{`page ${i}`}</Text>} />
+      <PageTurnView turn={turn} paper="#fff" renderKey={renderKey} renderPage={(i) => <Text>{`page ${i}`}</Text>} />
     </>
   );
 }

@@ -194,3 +194,36 @@ describe('Kindle-style reading: the page first, the menu on a tap', () => {
     expect(tapZone(0.72 * 360, 360)).toBe(0);
   });
 });
+
+describe('page scrubber in the menu', () => {
+  const drag = async (q: Awaited<ReturnType<typeof openWithMenu>>, x: number) => {
+    const bar = q.getByTestId('page-scrubber');
+    await fireEvent(bar, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 48 } } });
+    await fireEvent(bar, 'responderGrant', { nativeEvent: { locationX: x } });
+    return bar;
+  };
+
+  it('shows the page under the thumb while dragging and goes there when it lifts', async () => {
+    jest.useFakeTimers();
+    const q = await openWithMenu();
+    const last = PLACEHOLDER_MANIFEST.pages.length;
+    const bar = await drag(q, 300); // the far end
+    expect(q.getByTestId('scrubber-label').props.children).toContain(`पान ${last} / ${last}`);
+    await fireEvent(bar, 'responderRelease', { nativeEvent: { locationX: 300 } });
+    expect(q.getAllByLabelText(`आधुनिक मजकूर, पान ${last}`).length).toBeGreaterThan(0);
+    expect(q.getByTestId('scrubber-label').props.children).toContain(`पान ${last} / ${last}`);
+    jest.useRealTimers();
+  });
+
+  it('keeps the page when the thumb is lifted where it started, and is adjustable for screen readers', async () => {
+    jest.useFakeTimers();
+    const q = await openWithMenu();
+    const bar = await drag(q, 0);
+    await fireEvent(bar, 'responderRelease', { nativeEvent: { locationX: 0 } });
+    expect(q.getAllByLabelText('आधुनिक मजकूर, पान 1').length).toBeGreaterThan(0);
+    expect(bar.props.accessibilityRole).toBe('adjustable');
+    await fireEvent(bar, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(q.getAllByLabelText('आधुनिक मजकूर, पान 2').length).toBeGreaterThan(0);
+    jest.useRealTimers();
+  });
+});

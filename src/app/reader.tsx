@@ -4,7 +4,7 @@ import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
 import { AppText } from '@/components/AppText';
 import { AppHeader, ScreenContainer } from '@/components/Layout';
-import { BookmarkButton, ReadingProgress } from '@/components/Controls';
+import { BookmarkButton, PageScrubber, ReadingProgress } from '@/components/Controls';
 import { IconButton } from '@/components/Buttons';
 import { CrossFade } from '@/components/Motion';
 import { CollapsingBar } from '@/components/CollapsingBar';
@@ -41,6 +41,8 @@ export default function ReaderScreen() {
     setMenu(false);
     setShowSettings(false);
   };
+  const [footerHeight, setFooterHeight] = useState(120); // the menu's bottom panel; the page shrinks to clear it
+  const [preview, setPreview] = useState<number | null>(null); // the page under the scrubber thumb while dragging
   const [headerHeight, setHeaderHeight] = useState(128); // the header sits over the pages, which keep room for it
 
   // The outer edges of the page turn it (and put the menu away); the middle shows or hides the menu.
@@ -100,7 +102,7 @@ export default function ReaderScreen() {
         <View style={{ flex: 1, paddingHorizontal: isBook ? space.xs : space.md, paddingBottom: isBook ? 0 : space.xs, paddingTop: isBook ? space.xs : 0 }}>
           <CrossFade keyValue={layout}>
             {isBook ? (
-              <PageTurnView turn={turn} paper={paper.page} edgeColor={paper.edge} renderKey={`${paperKey}:${fontSize}:${lineSpacing}`} renderPage={renderPage} onTapZone={onTapZone} peek={menu} />
+              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} />
             ) : (
               <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} topInset={headerHeight} />
             )}
@@ -171,13 +173,27 @@ export default function ReaderScreen() {
       </View>
 
       {chrome ? (
-      <View style={[styles.footer, isBook && styles.footerOverlay, { paddingHorizontal: space.md, paddingBottom: space.xs, backgroundColor: colors.background }]}>
-        <IconButton icon="chevron-back" label="मागील पान" onPress={isBook ? turn.prev : scroll.prev} disabled={page === 0} testID="prev-page" />
-        <View style={{ flex: 1, paddingHorizontal: space.sm }}>
-          <ReadingProgress value={(page + 1) / PAGE_COUNT} label="वाचन प्रगती" compact />
+        <View
+          onLayout={(e) => isBook && setFooterHeight(e.nativeEvent.layout.height)}
+          style={[isBook && styles.footerOverlay, { backgroundColor: colors.background, borderTopWidth: isBook ? StyleSheet.hairlineWidth : 0, borderTopColor: colors.border }]}
+        >
+          {isBook ? (
+            <AppText variant="label" color="textSecondary" align="center" style={{ paddingTop: space.xs }} testID="scrubber-label">
+              {`पान ${(preview ?? page) + 1} / ${PAGE_COUNT} · ${Math.round((((preview ?? page) + 1) / PAGE_COUNT) * 100)}%`}
+            </AppText>
+          ) : null}
+          <View style={[styles.footer, { paddingHorizontal: space.md, paddingBottom: space.xs }]}>
+            <IconButton icon="chevron-back" label="मागील पान" onPress={isBook ? turn.prev : scroll.prev} disabled={page === 0} testID="prev-page" />
+            <View style={{ flex: 1, paddingHorizontal: space.sm }}>
+              {isBook ? (
+                <PageScrubber count={PAGE_COUNT} page={page} onSeek={turn.jumpTo} onPreview={setPreview} />
+              ) : (
+                <ReadingProgress value={(page + 1) / PAGE_COUNT} label="वाचन प्रगती" compact />
+              )}
+            </View>
+            <IconButton icon="chevron-forward" label="पुढील पान" onPress={isBook ? turn.next : scroll.next} disabled={page === PAGE_COUNT - 1} testID="next-page" />
+          </View>
         </View>
-        <IconButton icon="chevron-forward" label="पुढील पान" onPress={isBook ? turn.next : scroll.next} disabled={page === PAGE_COUNT - 1} testID="next-page" />
-      </View>
       ) : null}
     </ScreenContainer>
   );
@@ -193,6 +209,8 @@ const HEADING_SCALE = 1.25;
  * this much on each side and the same padding goes back inside it: the text keeps its margins, the ink gets room.
  */
 const INK_OVERHANG = 8;
+/** Height of the one-line footer under the page. */
+const STATUS_HEIGHT = 32;
 
 /**
  * One page, built from its manifest blocks: a small ornament and the chapter heading on the first page of
@@ -269,7 +287,7 @@ function TextPage({
 const styles = StyleSheet.create({
   footer: { flexDirection: 'row', alignItems: 'center' },
   footerOverlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  status: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
+  status: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: STATUS_HEIGHT },
   slim: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   ornament: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   ornamentLine: { width: 40, height: 1 },
