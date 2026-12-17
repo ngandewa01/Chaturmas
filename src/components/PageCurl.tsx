@@ -20,21 +20,24 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 export const LIFT = 0.16;
 
 export const ROLL_R = 34;
-export const ROLL_STRIPS = 16;
+export const ROLL_STRIPS = 12;
 const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one strip
 
 /**
- * Where the fold sits for turn progress p (0 flat, 1 turned off the left edge) on a w x h page, with
- * the page pulled from its bottom (corner = 1) or top (corner = -1) right corner. The corner is carried
- * to x = -w, rising as it goes, so the fold starts as a diagonal across the corner and ends as a
- * vertical line on the left edge. `u0` is where the roll starts along the fold's normal: the roll is
- * centred on the fold once the sheet is long enough, and grows from nothing at the start.
+ * Where the fold sits for turn progress p (0 flat, 1 turned off the left edge) on a w x h page, when the
+ * page is taken at the right edge at height `grab` (0 top, 1 bottom, as a fraction of the page height).
+ * The pulled point is carried to x = -w, rising or sinking as it goes by an amount that grows with its
+ * distance from mid-height. Taken at mid-height the fold is a vertical line the whole way; taken near
+ * a corner it starts as a diagonal across that corner and ends vertical on the left edge. `u0` is where
+ * the roll starts along the fold's normal: centred on the fold once the sheet is long enough, growing
+ * from nothing at the start.
  */
-export function foldPose(p: number, w: number, h: number, corner: number) {
+export function foldPose(p: number, w: number, h: number, grab: number) {
   'worklet';
-  const cy = corner > 0 ? h : 0;
+  const cy = grab * h;
+  const tilt = (grab - 0.5) * 2; // -1 top, 0 middle, 1 bottom
   const fx = w - 2 * w * p;
-  const fy = cy - corner * LIFT * h * Math.sin(Math.PI * p);
+  const fy = cy - tilt * LIFT * h * Math.sin(Math.PI * p);
   const dx = w - fx;
   const dy = cy - fy;
   const len = Math.hypot(dx, dy);
@@ -84,14 +87,14 @@ const STRIPS = Array.from({ length: ROLL_STRIPS }, (_, k) => {
  */
 export function PageFold({
   p,
-  corner,
+  grab,
   size,
   paper,
   page,
   back,
 }: {
   p: SharedValue<number>;
-  corner: SharedValue<number>;
+  grab: SharedValue<number>;
   size: PageSize;
   paper: string;
   page: React.ReactNode;
@@ -99,24 +102,25 @@ export function PageFold({
 }) {
   const { w, h } = size;
   const reach = foldReach(w, h);
-  // Each style reads p and corner itself: Reanimated only watches shared values a style captures directly.
+  // Each style reads p and grab itself: Reanimated only watches shared values a style captures directly.
   const frame = useAnimatedStyle(() => {
-    const f = foldPose(p.get(), w, h, corner.get());
+    const f = foldPose(p.get(), w, h, grab.get());
     return { transform: [{ translateX: f.mx }, { translateY: f.my }, { rotate: `${f.phi}rad` }] };
   });
-  const upright = useAnimatedStyle(() => ({ transform: [{ rotate: `${-foldPose(p.get(), w, h, corner.get()).phi}rad` }] }));
-  const mirrored = useAnimatedStyle(() => ({ transform: [{ scaleX: -1 }, { rotate: `${-foldPose(p.get(), w, h, corner.get()).phi}rad` }] }));
+  const upright = useAnimatedStyle(() => ({ transform: [{ rotate: `${-foldPose(p.get(), w, h, grab.get()).phi}rad` }] }));
+  const mirrored = useAnimatedStyle(() => ({ transform: [{ scaleX: -1 }, { rotate: `${-foldPose(p.get(), w, h, grab.get()).phi}rad` }] }));
   const place = useAnimatedStyle(() => {
-    const f = foldPose(p.get(), w, h, corner.get());
+    const f = foldPose(p.get(), w, h, grab.get());
     return { transform: [{ translateX: -f.mx }, { translateY: -f.my }] };
   });
   // The windows that end where the roll starts.
-  const upTo = useAnimatedStyle(() => ({ width: reach + foldPose(p.get(), w, h, corner.get()).u0 }));
-  const roll = useAnimatedStyle(() => ({ transform: [{ translateX: foldPose(p.get(), w, h, corner.get()).u0 }] }));
-  const unshift = useAnimatedStyle(() => ({ transform: [{ translateX: -foldPose(p.get(), w, h, corner.get()).u0 }] }));
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: foldPose(p.get(), w, h, grab.get()).u0 }] }));
+  const roll = useAnimatedStyle(() => ({ transform: [{ translateX: foldPose(p.get(), w, h, grab.get()).u0 }] }));
+  const unshift = useAnimatedStyle(() => ({ transform: [{ translateX: -foldPose(p.get(), w, h, grab.get()).u0 }] }));
   const shadow = useAnimatedStyle(() => ({ opacity: foldShadow(p.get()) }));
 
-  const window = { left: -reach, top: -reach, height: 2 * reach };
+  // A window's right edge is at the fold's roll start (x = 0 slid by u0), so no width ever animates.
+  const window = { left: -reach, top: -reach, width: reach, height: 2 * reach };
   const origin = { left: reach, top: reach };
   const sheet = { width: w, height: h };
 
@@ -124,9 +128,11 @@ export function PageFold({
     <View style={StyleSheet.absoluteFill}>
       <Animated.View style={[styles.frame, frame]}>
         {/* The part of the page not yet lifted. */}
-        <Animated.View style={[styles.half, window, upTo]}>
-          <Animated.View style={[styles.anchor, origin, upright]}>
-            <Animated.View style={[styles.sheet, sheet, place]}>{page}</Animated.View>
+        <Animated.View style={[styles.half, window, slide]}>
+          <Animated.View style={[styles.anchor, unshift]}>
+            <Animated.View style={[styles.anchor, origin, upright]}>
+              <Animated.View style={[styles.sheet, sheet, place]}>{page}</Animated.View>
+            </Animated.View>
           </Animated.View>
         </Animated.View>
         {back ? (
@@ -157,11 +163,13 @@ export function PageFold({
               ))}
             </Animated.View>
             {/* The flat underside: a mirrored copy, faded towards blank paper. */}
-            <Animated.View pointerEvents="none" style={[styles.half, window, upTo]}>
-              <Animated.View style={[styles.anchor, origin, mirrored]}>
-                <Animated.View style={[styles.sheet, sheet, place]}>
-                  <Copy>{back}</Copy>
-                  <View style={[styles.underside, { backgroundColor: paper }]} />
+            <Animated.View pointerEvents="none" style={[styles.half, window, slide]}>
+              <Animated.View style={[styles.anchor, unshift]}>
+                <Animated.View style={[styles.anchor, origin, mirrored]}>
+                  <Animated.View style={[styles.sheet, sheet, place]}>
+                    <Copy>{back}</Copy>
+                    <View style={[styles.underside, { backgroundColor: paper }]} />
+                  </Animated.View>
                 </Animated.View>
               </Animated.View>
               {/* The underside darkens towards the roll, fading with distance from the fold. */}

@@ -163,11 +163,18 @@ describe('page fold geometry', () => {
 
   it('lifts from the top corner as a mirror image of the bottom', () => {
     const bottom = foldPose(0.4, W, H, 1);
-    const top = foldPose(0.4, W, H, -1);
+    const top = foldPose(0.4, W, H, 0);
     expect(top.mx).toBeCloseTo(bottom.mx);
     expect(top.my).toBeCloseTo(H - bottom.my);
     expect(top.phi).toBeCloseTo(-bottom.phi);
-    expect(foldPose(0, W, H, -1).my).toBeCloseTo(0); // starts at the top-right corner
+    expect(foldPose(0, W, H, 0).my).toBeCloseTo(0); // starts at the top-right corner
+  });
+
+  it('folds vertically all the way when taken at mid-height, and leans more the nearer the edge', () => {
+    for (const p of [0.1, 0.5, 0.9]) expect(foldPose(p, W, H, 0.5).phi).toBeCloseTo(0);
+    expect(foldPose(0.4, W, H, 0.5).my).toBeCloseTo(H / 2);
+    expect(foldPose(0.4, W, H, 0.75).phi).toBeGreaterThan(0);
+    expect(foldPose(0.4, W, H, 1).phi).toBeGreaterThan(foldPose(0.4, W, H, 0.75).phi);
   });
 
   it('grows the roll from nothing so a small lift does not jump', () => {
