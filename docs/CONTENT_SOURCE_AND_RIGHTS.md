@@ -1,9 +1,9 @@
 # Content source and rights record
 
-**Status: nothing has been received and no permission has been confirmed.** This file is the single place that records what the
+**Status (2026-12-17): one page received and transcribed; rights rest on the owner's statement only.** This file is the single place that records what the
 book is, where the text comes from and who may let us use it. Every unknown stays "UNKNOWN" or "PENDING" until someone with
-the physical book or the rights holder supplies it. Nothing here may be filled in from memory, the internet or a guess. Until the
-rights section is complete the app contains only artificial test pages, and no real text may be added to this repository.
+the physical book or the rights holder supplies it. Nothing here may be filled in from memory, the internet or a guess. The app still contains
+only artificial test pages: the transcribed page is kept in `content/book/` and is not loaded by the app.
 
 ## 1. The book
 
@@ -34,16 +34,19 @@ copies for the transcriber: they are not committed here and not displayed in the
 
 | Question | Answer | Evidence / reference |
 |---|---|---|
-| Rights holder (author, heirs, publisher, trust) | UNKNOWN | none |
-| Is the book in copyright, or does the holder say it is free to use | UNKNOWN. Not assumed either way | none |
-| Digitisation (typing the text) authorised | NO PERMISSION RECORDED | none |
-| In-app reproduction (showing the text in the app) authorised | NO PERMISSION RECORDED | none |
-| Commercial distribution authorised (store listing, and the planned ad-free purchase) | NO PERMISSION RECORDED | none |
-| Form of the permission (letter, e-mail, agreement), date, who signed | PENDING | none |
-| Conditions (attribution text, territories, term, revocation, edits allowed) | PENDING | none |
-| Confirmed by (our side), date | PENDING | none |
+| Rights holder | The project owner, **by their own statement** (given 2026-12-17 when asked how to add the contents page). Their name is not recorded yet | A statement in the project conversation. **No written document has been seen.** Whether anyone else (author, publisher, heirs) also holds rights was not stated |
+| Digitisation authorised | Yes, as part of that statement | same |
+| In-app reproduction authorised | Yes, as part of that statement | same |
+| Commercial distribution authorised (store listing, and the planned ad-free purchase) | Yes, as part of that statement | same |
+| Form of the permission (letter, e-mail, agreement), date, who signed | None: it is the owner's own statement | none |
+| Conditions (attribution text, territories, term, revocation, edits allowed) | UNKNOWN | none |
+| Confirmed by (our side), date | Project owner, 2026-12-17 | the statement above |
 
-The app does not claim any permission. In the source, `rights.status` is `unconfirmed`; it may be set to `confirmed` only with
+Recorded in `content/book/book.json` as `rights.status: confirmed`, with the basis written as exactly that: the owner's statement, no
+document seen. This is a record of what was said, not independent evidence. Before any public release the owner should add their name,
+and a reference to a written document if one exists (especially if the book was published by someone else).
+
+The release check accepts `rights.status: confirmed` only with
 `holder`, `basis` (the evidence: for example "written permission, letter dated ..."), `confirmedBy`, `confirmedOn` and a `scope` stating
 that digitisation, in-app reproduction and commercial distribution are each covered. The permission document itself should be kept
 by the owner; this repository records only its reference.
@@ -93,8 +96,19 @@ See `docs/content-ingestion-workflow.md` for the process once these are supplied
 
 | # | Item | Printed page | Copy used | Received on | Status |
 |---|---|---|---|---|---|
-| 1 | One photograph of the contents page ("अनुक्रमणिका"), a page of the physical book, taken at an angle | printed (५) | PENDING (which copy and whose) | 2026-12-17, from the owner | **Received, not transcribed.** Held as a working copy outside this repository. Transcription into the source waits for confirmed rights (section 3); the photo is only a reference and is not shown in the app |
+| 1 | One photograph of the contents page ("अनुक्रमणिका"), a page of the physical book, taken at an angle | printed (५) | PENDING (which copy and whose) | 2026-12-17, from the owner | **Transcribed, not reviewed.** `content/book/chapters/main.fm.json` (front matter: heading, "भाग पहिला", "स्तोत्रे", one list of 46 entries). The photo is a working copy held outside this repository and is not shown in the app. No page is marked `verified`, so `validateForRelease` still refuses it |
 
-Notes for the reviewer when transcription is allowed: the photo is at an angle and some Devanagari digits in the page-number columns
-are hard to tell apart; each number must be checked against the physical page, not read from the photo alone. The contents page is
-laid out in several columns, so the reading order and which page number belongs to which title must be confirmed from the book.
+Transcription notes (what a reviewer must check against the physical page, not the photo):
+- Layout: two columns of 23 entries each. Page numbers for the left column sit in a middle column, and for the right column at the far
+  right. In the top rows of the left column the titles sit one line lower than their numbers; they were paired by order (seven
+  numbers, seven titles). The right column begins at the page after the left column ends (११७, then ११८), so it was read as one list in
+  that order.
+- Entry format: each entry is stored as `title — page`. The dash is the app's convention, not printed. "अकरावा अध्याय" has no page number
+  of its own in the book and follows "श्रीशिवलीलामृत:", so it has none here.
+- The photo is angled; digits were checked on enlarged crops. Least certain: both "श्रीमहालक्ष्मीअष्टक" and "श्री महालक्ष्मीकवच" read as
+  १२८; every other number needs the same page-by-page check.
+- Kept exactly as printed, including unusual spellings ("सहस्त्रनाम", "शन्यष्टक", "श्रीहनुमान चालिसा"), the mixed use of "श्री" with and
+  without a space, and "्" and ":" as printed. Whether the ":" in "प्रात:स्मरण", "श्रीशिवलीलामृत:" and "श्री शिवमहिम्न: स्तोत्रम्" is an
+  ordinary colon or a visarga (ः) must be checked in the book.
+- The title in `book.json` is the app's working title: the photo is not the title page.
+
