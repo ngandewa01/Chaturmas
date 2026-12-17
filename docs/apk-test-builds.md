@@ -259,3 +259,33 @@ it. When one is built, the reader checks are: pages 1 to 3 show placeholder text
 scrubber and drag turns work; first and last page boundaries hold; rapid arrow taps never skip a page; the Aa sheet
 changes text size, line spacing, layout and paper colour; a bookmark survives turning pages (bookmarks are in memory
 only); Reduce Motion swaps pages at once. Results stay NOT TESTED until someone runs them on a phone.
+
+### I. 0.2.18: modern text-only reader (M2.21)
+
+| Item | Value |
+|---|---|
+| Download | https://github.com/ngandewa01/Chaturmas/raw/apk-builds/sampurn-chaturmas-0.2.18-a7124d9.apk |
+| Source commit | `a7124d9` (= M2.20 `1a83c7a` plus the version bump only) |
+| Package | `com.example.sampurnchaturmas`, 0.2.18, versionCode 19, arm64-v8a |
+| Size | 49,355,706 bytes |
+| SHA-256 | `14529d50494103cb619d4d78710c198e1e0fadda3b780b7ab66169c309de274f` |
+| Signer SHA-256 | `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c` (debug key, test only; same as 0.2.17, so it installs as an update) |
+| CI | `1a83c7a`: typecheck/lint/tests and Build APK both succeeded |
+
+Tester and date: _not recorded_. Phone model and Android version: _not recorded_.
+Every row stays NOT TESTED until a person runs it on a phone.
+
+| # | Check | Result | Notes |
+|---|---|---|---|
+| 1 | Installs over 0.2.17 without uninstalling | NOT TESTED | |
+| 2 | Launches; library screen shows no reading-mode cards | NOT TESTED | |
+| 3 | Open the reader: one text reader, no mode selector, no मूळ पाने, no zoom | NOT TESTED | |
+| 4 | Marathi text renders and wraps correctly (matras, conjuncts); page is marked as test content | NOT TESTED | |
+| 5 | Previous / next buttons | NOT TESTED | |
+| 6 | Page scrubber | NOT TESTED | |
+| 7 | Bookmark add / remove, and it shows in the bookmark list | NOT TESTED | |
+| 8 | Aa: text size and line spacing change the text; curl shows the new size | NOT TESTED | |
+| 9 | Drag and tap page turn: label "GPU curl" (note exact words if not) | NOT TESTED | |
+| 10 | Rapid taps; first page (no previous) and last page (no next) | NOT TESTED | |
+| 11 | Reduce Motion on: arrows swap at once, drag still works | NOT TESTED | |
+| 12 | Scroll layout: vertical scrolling and Aa sheet interaction | NOT TESTED | |
