@@ -100,11 +100,10 @@ header (back, Aa, bookmark), the settings sheet and the previous / next / progre
 - The menu overlays the page, so opening it never resizes the page or its captured textures.
 - The **scroll** layout is unchanged and always shows its bars.
 
-While the menu is open the pages shrink to 76% and the neighbouring pages slide in at the sides (`peek` in
-`PageTurnView`: transforms only, on wrappers outside the captured views, so page size and textures are unchanged).
-The neighbours are the pages already mounted for capture, so the strips need the GPU path; with the layered
-fallback the pages shrink but no neighbours show. The menu header now has an opaque background and the test label
-moved to the bottom-left so neither overprints the page.
-
-Not built: a draggable scrubber with page numbers (the bar shows progress only). The peek strips are unit-untestable
-here (Skia is off in tests) and have not been seen on a phone.
+The page is **flat**: the stacked page edges on the right and bottom were removed, and there is one soft shadow.
+While the menu is open the single page shrinks (`shrink` in `PageTurnView`) to sit between two opaque bars: the
+header at the top, and a bottom panel with "पान 2 / 3 · 67%", previous / next buttons and a **page scrubber**
+(`PageScrubber`: drag the thumb or tap the track, the label follows the finger, the page changes when it lifts;
+adjustable for TalkBack). The shrink is a transform on a wrapper outside the captured views, so page size and
+textures are unchanged; its scale and shift come from the measured bar heights. Neighbouring pages are not shown.
+The shrink and the scrubber's finger position (`locationX`) have only been exercised in tests, not on a phone.
