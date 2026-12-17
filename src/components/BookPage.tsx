@@ -231,15 +231,18 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
     [count, reduced, busy, land, width, height, hx, hy, fx, fy],
   );
 
-  // Switching from the scroll layout: open at that page without a turn.
+  // Switching from the scroll layout, or the scrubber: open at that page without a turn. A drag still going on is
+  // let go of: its finger no longer moves the page, and lifting it does nothing (it would otherwise leave the
+  // turn marked busy for good, with no landing to clear it).
   const jumpTo = useCallback(
     (to: number) => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
+      dir.set(0);
       dragFrom.current = null; // a drag still settling must not land afterwards
       land(Math.max(0, Math.min(count - 1, to)));
     },
-    [count, land],
+    [count, land, dir],
   );
 
   const next = useCallback(() => goTo(target.current + 1), [goTo]);
@@ -283,9 +286,8 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
       'worklet';
       let d = dir.get();
       const sheet = paperOf(width.get(), height.get());
-      // The finger on the page, which may be drawn smaller (zoom): positions and travel in page pixels.
+      // Positions and travel are in page pixels: the page may be drawn smaller (zoom).
       const s = zoom.get();
-      const at = onPage(e.x, e.y, width.get(), height.get(), s, zoomY.get());
       if (d === PENDING) {
         if (e.translationX === 0) return;
         d = e.translationX < 0 ? 1 : -1;
@@ -296,6 +298,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
         dir.set(d);
         // Take hold where the finger came down. A forward turn starts with the page lying flat; a turn back
         // brings the previous page in from where a forward turn leaves it, off the left edge.
+        const at = onPage(e.x, e.y, width.get(), height.get(), s, zoomY.get());
         const x0 = at.x - e.translationX / s;
         const y0 = at.y - e.translationY / s;
         const held = grabPoint(x0, y0, sheet.w, sheet.h);
@@ -309,7 +312,11 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
         scheduleOnRN(beginDrag, d);
       }
       if (d === 0) return;
-      const drawn = heldPoint(startX.get(), startY.get(), downX.get(), downY.get(), at.x, at.y, sheet.w, d === 1 ? CATCH_UP : CATCH_UP_BACK);
+      // The finger: where it came down plus how far it has travelled. Not e.x and e.y, which jump when a second
+      // finger touches the page or one lifts (to the newest finger, or the fingers' middle); the travel does not.
+      const x = downX.get() + e.translationX / s;
+      const y = downY.get() + e.translationY / s;
+      const drawn = heldPoint(startX.get(), startY.get(), downX.get(), downY.get(), x, y, sheet.w, d === 1 ? CATCH_UP : CATCH_UP_BACK);
       fx.set(drawn.x);
       fy.set(drawn.y);
     },
@@ -321,7 +328,8 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
       busy.set(true);
       const sheet = paperOf(width.get(), height.get());
       const s = zoom.get();
-      const at = onPage(e.x, e.y, width.get(), height.get(), s, zoomY.get());
+      const x = downX.get() + e.translationX / s; // the finger, as in onUpdate
+      const y = downY.get() + e.translationY / s;
       const commit = !e.canceled && shouldCommit(d, (-d * e.translationX) / s, e.velocityX / s, sheet.w);
       // Turned, the held point ends off the left edge; otherwise it goes back to where it was held, and the
       // page lies flat again.
@@ -331,7 +339,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
       // carries on the way the page goes has no seam. One that goes against it (say, a turn that commits while
       // the finger was moving back) starts from rest: Reanimated drops a starting speed away from the target.
       const rate = d === 1 ? CATCH_UP : CATCH_UP_BACK;
-      const v = heldVelocity(startX.get(), startY.get(), downX.get(), downY.get(), at.x, at.y, e.velocityX / s, e.velocityY / s, sheet.w, rate);
+      const v = heldVelocity(startX.get(), startY.get(), downX.get(), downY.get(), x, y, e.velocityX / s, e.velocityY / s, sheet.w, rate);
       // The shape depends on both springs, so the turn lands only when both have finished: landing on the first
       // would flatten a page the other is still lifting.
       settling.set(2);
@@ -410,6 +418,22 @@ export function PageTurnView({
     zoom.set(withTiming(shrinkScale, { duration: 220, easing: shrinkEasing }));
     zoomY.set(withTiming(shrinkShift, { duration: 220, easing: shrinkEasing }));
   }, [shrunk, shrinkScale, shrinkShift, reduced, zoom, zoomY]);
+  // A page coming back on the layered curl lies flat until its curled pose reaches its views, which is a frame
+  // after React shows it. So it goes over the page being read only a frame later, and never shows flat on top.
+  // (With the GPU curl it is never raised: the canvas draws it.)
+  const coming = leaf !== null && turningBack ? leaf : null;
+  const [risen, setRisen] = useState<number | null>(null);
+  const [cameBack, setCameBack] = useState<number | null>(coming);
+  if (coming !== cameBack) {
+    // Another turn, or none: the page now coming back, if any, has not risen yet.
+    setCameBack(coming);
+    setRisen(null);
+  }
+  useEffect(() => {
+    if (coming === null) return;
+    const id = requestAnimationFrame(() => setRisen(coming));
+    return () => cancelAnimationFrame(id);
+  }, [coming]);
   const pagesStyle = useAnimatedStyle(() => ({ transform: [{ translateY: zoomY.get() }, { scale: zoom.get() }] }));
   const curlStyle = useAnimatedStyle(() => ({ transform: [{ translateY: zoomY.get() }, { scale: zoom.get() }] }));
 
@@ -505,10 +529,10 @@ export function PageTurnView({
               const turning = index === leaf;
               const resting = index === base || turning;
               const curled = turning && !gpu;
-              // With the GPU curl the leaf lies flat under the canvas, whose first frame comes a little after it
-              // appears. A page coming back must not cover the page being read meanwhile, so only a page being
-              // turned away is raised.
-              const raised = turning && !(gpu && turningBack);
+              // A page being turned away is raised over the next one. A page coming back must never cover the page
+              // being read while it still lies flat: with the GPU curl it stays under (the canvas, whose first frame
+              // comes a little after it appears, draws it); with the layered curl it rises a frame later (`risen`).
+              const raised = turning && (turningBack ? !gpu && risen === index : true);
               return (
                 <View
                   key={index}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, Text } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createGestureController } from 'react-native-gesture-handler/jest-utils';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
@@ -254,6 +254,91 @@ describe('dragging a page', () => {
     const { drag, page } = await setUpDrag(MENU);
     await drag(250, 300, 150, 300); // 100 px on screen is 149 px of the 300 px page at this scale
     expect(page()).toBe('1');
+  });
+
+  /** A pan event: where the gesture reports the touch, and how far it has travelled. */
+  const ev = (x: number, y: number, translationX: number, translationY: number) => ({ x, y, translationX, translationY, velocityX: 0, velocityY: 0 });
+
+  it('keeps the page under the finger when a second finger touches the page or one lifts', async () => {
+    const { turn } = await setUpDrag();
+    const pan = createGestureController(turn().pan);
+    await act(async () => {
+      pan.begin(ev(290, 400, 0, 0));
+      pan.activate(ev(278, 400, -12, 0));
+      pan.update(ev(120, 400, -170, 0));
+    });
+    const { hold } = turn();
+    const before = { x: hold.fx.get(), y: hold.fy.get() };
+    // A second finger comes down: the reported touch jumps to it (Android) or to between the fingers (iOS),
+    // while the travel carries on from where it was.
+    await act(async () => {
+      pan.update(ev(80, 350, -172, 0));
+    });
+    expect(Math.hypot(hold.fx.get() - before.x, hold.fy.get() - before.y)).toBeLessThan(3);
+  });
+
+  it('lets go of a drag when the page is opened elsewhere (the scrubber), and still turns afterwards', async () => {
+    jest.useFakeTimers();
+    try {
+      const { turn, drag, page } = await setUpDrag();
+      const pan = createGestureController(turn().pan);
+      await act(async () => {
+        pan.begin(ev(290, 400, 0, 0));
+        pan.activate(ev(278, 400, -12, 0));
+        pan.update(ev(200, 400, -90, 0));
+      });
+      expect(turn().leaf).toBe(0); // page 0 is being turned
+      await act(async () => turn().jumpTo(1)); // the finger is still down
+      expect(page()).toBe('1');
+      expect(turn().leaf).toBeNull();
+      // The old drag no longer moves a page, and lifting it turns nothing.
+      await act(async () => {
+        pan.update(ev(100, 400, -190, 0));
+        pan.end(ev(100, 400, -190, 0));
+      });
+      expect(page()).toBe('1');
+      expect(turn().leaf).toBeNull();
+      // Nothing is left waiting for a turn that will never land: the arrows and a new drag still turn.
+      await act(async () => turn().next());
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      expect(page()).toBe('2');
+      await drag(60, 300, 230, 310);
+      expect(page()).toBe('1');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('a page coming back on the layered curl', () => {
+  it('goes over the page being read a frame after it appears, once its curl has reached it', async () => {
+    jest.useFakeTimers();
+    try {
+      const q = await render(
+        <GestureHandlerRootView>
+          <ThemeProvider initial="light"><Harness /></ThemeProvider>
+        </GestureHandlerRootView>,
+      );
+      await fireEvent.press(q.getByTestId('next'));
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      const z = (i: number) => StyleSheet.flatten(q.getByTestId(`page-${i}`).props.style).zIndex ?? 0;
+      await fireEvent.press(q.getByTestId('prev')); // page 0 comes back over page 1
+      expect(z(0)).toBeLessThanOrEqual(z(1)); // first under it, where showing flat for a frame does no harm
+      await act(async () => {
+        jest.advanceTimersByTime(20); // a frame
+      });
+      expect(z(0)).toBeGreaterThan(z(1));
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      expect(q.getByTestId('page').props.children).toBe('0');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

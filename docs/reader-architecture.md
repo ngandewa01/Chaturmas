@@ -80,10 +80,16 @@ fore-edge arching over the roll curves its outline. A middle grab makes a tall r
 - **Light and shadows.** The light across the roll and the shadows were fitted to the reference and are smooth
   functions of distance. The shadows stay on the page area; past it only the paper itself is drawn.
 - **Each frame.** One draw call per frame and no React renders: the uniforms come from Reanimated shared values
-  on the UI thread. The canvas reaches past the page area to the screen's edges and over the status line below
-  the page (whose text still draws on top), so the frame never cuts the curl off. While the menu is open the
-  canvas shrinks with the page, and a drag maps the finger back onto the page (`onPage`), so the held point
-  stays under it.
+  on the UI thread. The canvas reaches past the page area to the screen's edges, under the system bars (the
+  safe-area insets), and over the status line below the page (whose text still draws on top), so the frame never
+  cuts the curl off. A flap lifted by a finger below the corner it holds rises well above the page, so the top
+  matters as much as the sides. While the menu is open the canvas shrinks with the page, and a drag maps the
+  finger back onto the page (`onPage`), so the held point stays under it.
+- **The finger.** The finger is where it came down plus the pan's travel, not the touch position the gesture
+  reports. That position jumps when a second finger lands or one lifts (to the newest finger on Android, to
+  between the fingers on iOS), and the travel does not. Opening another page while a drag is still going on (the
+  scrubber, or switching layouts) lets go of the drag: its finger no longer moves the page, and lifting it does
+  nothing.
 
 Text is never rasterised in a way that bypasses shaping, because it is captured from the already shaped native
 view.
@@ -93,7 +99,10 @@ fallback, the gesture, the offline prototype (`docs/page-curl-prototype/render.j
 
 ## Verified, and not verified, on a device
 
-Nothing in this curl has run on a phone yet. What was verified:
+Nothing in this curl has run on a phone yet. The first device screenshots, from test APK 0.2.21 and labelled "GPU
+curl", show the cone curl that came before it: that build was made before this curl was merged. Their stepped
+shadows, dark wedge under the roll, hard edge lines and faint back text all come from that earlier shader. This
+curl's first device build is 0.2.22 (versionCode 23). What was verified:
 
 - The shape and the look, offline. CanvasKit (Skia's WebAssembly build, the same SkSL compiler) rendered the
   app's shader, on the CPU in Node, and the result was compared with the reference screenshots. Outline within
@@ -101,7 +110,14 @@ Nothing in this curl has run on a phone yet. What was verified:
 - The shader's arithmetic against the geometry, pixel by pixel (`src/__tests__/curlshader.test.ts`).
 - The geometry and the gesture's maths (`curlgeometry.test.ts`).
 - The gesture wiring with simulated drags (`bookpage.test.tsx`): taking hold, commit at 40% or a flick,
-  settling back, turning back.
+  settling back, turning back, a second finger, and the scrubber used during a drag.
+- The layered fallback (`pagecurl.test.tsx`): every one of its styles follows the turn (Reanimated re-runs a style
+  only for the shared values in its own closure, not those reached through a function it calls); its strips cover
+  the whole roll at every pull, the top turned over; and its static copies of the page are clipped to the paper.
+  Once the roll's radius passes 1.25 strips (0.065 of the page width, after about the first fifth of the width
+  of pull) every part of it is drawn within 2.5 px of where the cylinder puts it. A smaller roll is coarser,
+  because the 12 strips are sized for the full roll: drawn up to about 10 px wider than it is in the first
+  10 px of a pull, and 4 to 7 px off up to 50 px.
 - Typecheck and lint are clean.
 
 Not verified:

@@ -47,13 +47,32 @@ function frameOf(hold: CurlHold, sheet: PageSize, size: PageSize) {
   return c.ok ? { x: c.ox, y: c.oy, turn: Math.atan2(c.ny, c.nx) } : { x: 2 * size.w, y: 0, turn: 0 };
 }
 
-/** Hides a static copy of the page from screen readers and touches. */
+/**
+ * Hides a static copy of the page from screen readers and touches, and keeps it to the page: a copy of a page
+ * whose text runs on past its foot is taller than the paper, and that text must not be drawn on the curl.
+ */
 function Copy({ children }: { children: React.ReactNode }) {
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
       {children}
     </View>
   );
+}
+
+/**
+ * Where strip k of the roll goes, for a pose (see RollStrip). The strip is drawn while any of its paper is still on
+ * the roll, linearised about its middle, or, once its middle has gone past the roll, about the roll's top, so that
+ * its paper beyond carries on as the flap does. `shift` and `scale` place its middle and foreshorten it across the
+ * roll (a negative scale mirrors it, turned over); `angle` is how far round the roll that is, pi on top.
+ */
+export function stripPlacement(c: CurlPose, k: number, strip: number) {
+  'worklet';
+  if (!c.ok) return { on: false, shift: 0, scale: 1, angle: 0 };
+  const mid = (k + 0.5) * strip;
+  const roll = Math.PI * c.r; // the paper the half turn takes
+  const at = Math.min(mid, roll);
+  const angle = at / c.r;
+  return { on: k * strip - 1 < roll, shift: c.r * Math.sin(angle) + Math.cos(angle) * (mid - at), scale: Math.cos(angle), angle };
 }
 
 type Frame = {
@@ -108,24 +127,17 @@ function RollStrip({
 }) {
   const mid = (k + 0.5) * strip; // the strip's middle, as paper past the fold
   const span = strip + 2;
+  // Each style reads the hold itself. Reanimated re-runs a style when shared values in its own closure change; it
+  // does not look inside the functions the style calls, so a style that reached the hold only through one would
+  // keep its first value for the whole turn.
   const placed = useAnimatedStyle(() => {
-    const c = holdPose(hold, sheet);
-    const phi = c.ok ? mid / c.r : Math.PI; // how far round the roll; from pi on it is the flap
-    const on = phi < Math.PI;
-    return {
-      opacity: on ? 1 : 0,
-      transform: [{ translateX: on ? c.r * Math.sin(phi) : 0 }, { scaleX: on ? Math.cos(phi) : 1 }],
-    };
+    const s = stripPlacement(holdPose(hold, sheet), k, strip);
+    return { opacity: s.on ? 1 : 0, transform: [{ translateX: s.on ? s.shift : 0 }, { scaleX: s.on ? s.scale : 1 }] };
   });
-  const angle = () => {
-    'worklet';
-    const c = holdPose(hold, sheet);
-    return c.ok ? Math.min(Math.PI, mid / c.r) : 0;
-  };
   // Turned over, the back of the paper: the print shows through faintly.
-  const backside = useAnimatedStyle(() => ({ opacity: Math.cos(angle()) < 0 ? 1 - BACK_INK : 0 }));
+  const backside = useAnimatedStyle(() => ({ opacity: Math.cos(stripPlacement(holdPose(hold, sheet), k, strip).angle) < 0 ? 1 - BACK_INK : 0 }));
   const shade = useAnimatedStyle(() => {
-    const s = Math.sin(angle());
+    const s = Math.sin(stripPlacement(holdPose(hold, sheet), k, strip).angle);
     return { opacity: 1 - rollLight(s * s) };
   });
   return (
@@ -236,6 +248,7 @@ const styles = StyleSheet.create({
   // Zero-size, so turning or scaling it acts about its own position.
   anchor: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
   window: { position: 'absolute', overflow: 'hidden' },
+  clip: { overflow: 'hidden' },
   sheet: { position: 'absolute', left: 0, top: 0 },
   cover: { position: 'absolute', left: 0, top: 0 },
   dark: { backgroundColor: '#000' },

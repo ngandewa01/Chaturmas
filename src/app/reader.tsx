@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components/AppText';
 import { AppHeader, ScreenContainer } from '@/components/Layout';
 import { BookmarkButton, PageScrubber, ReadingProgress } from '@/components/Controls';
@@ -53,9 +54,14 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
   const [footerHeight, setFooterHeight] = useState(120); // the menu's bottom panel; the page shrinks to clear it
   const [preview, setPreview] = useState<number | null>(null); // the page under the scrubber thumb while dragging
   const [headerHeight, setHeaderHeight] = useState(128); // the header sits over the pages, which keep room for it
-  // The GPU curl may draw past the page to the edges of the screen and over the status line below it, so the frame
-  // never cuts it off. The status line's text, drawn later, stays on top of the paper.
-  const bleed = useMemo(() => ({ left: space.xs, right: space.xs, top: space.xs, bottom: STATUS_HEIGHT }), [space.xs]);
+  // The GPU curl may draw past the page to the edges of the screen, under the system bars and over the status line
+  // below the page, so the frame never cuts it off: a flap lifted by a finger below the corner it holds rises well
+  // above the page. The status line's text, drawn later, stays on top of the paper.
+  const insets = useSafeAreaInsets();
+  const bleed = useMemo(
+    () => ({ left: space.xs + insets.left, right: space.xs + insets.right, top: space.xs + insets.top, bottom: STATUS_HEIGHT + insets.bottom }),
+    [space.xs, insets.left, insets.right, insets.top, insets.bottom],
+  );
 
   // The outer edges of the page turn it (and put the menu away); the middle shows or hides the menu.
   const onTapZone = (zone: -1 | 0 | 1) => {

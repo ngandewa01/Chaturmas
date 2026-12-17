@@ -64,6 +64,34 @@ With the sample poses placed where the references put the corner and the fore-ed
 
 Only the shape and the look were matched; the reference text is different from the prototype's.
 
+## Two more references, middle grabs
+
+Two later Kindle screenshots of middle grabs (also 1440 x 3168, kept outside the repository) were fitted the same
+way, as a check on the model rather than an input to it. Neither changed it.
+
+| | First | Second |
+|---|---|---|
+| Lean of the roll's outline | 15.6 degrees | 12.0 degrees |
+| Lean of the fold | 15.8 degrees | 11.5 degrees |
+| Lean of the flap's free edge | about 31.3 degrees: twice the fold's, as a cylinder requires | about 24.0 degrees: twice again |
+| Roll radius | 272 px, 0.189 of the width | 280 px, 0.194 of the width |
+
+Measured across one row of the first, against the model:
+
+- Light on the roll: 236, 216, 179 and 144 at 0.5, 0.7, 0.9 and 1 of the radius from the fold. B predicts 236,
+  216, 179 and 145.
+- Shadow on the next page just past the outline: 12.5%. The model has 12%.
+- Under the flap's free edge: a ramp from 251 to 232 over about 48 px. The model ramps from 9% to nothing over
+  0.17 r, about 46 px.
+- Back of the page: mirrored text at about 74 against black print on the front, so 71% of the contrast. The model
+  keeps 72% (`BACK_INK`).
+
+The shader rendered at the fitted poses matches both, including the narrow tube at the top and the grey band
+along the flap's top edge. Two small differences are left. Along that top edge the reference has a flat band
+(9.4%, about 31 px wide) with crisp edges, where the model has a soft ramp from 9% over about 46 px; it stays soft
+because the brief rules out hard lines. And the reference shows a thin bright line at the end of the roll, in its
+top 60 px, which the model does not draw.
+
 ## Behaviour that is not in the references
 
 These parts are the app's own choices, and they are covered by the unit tests:
