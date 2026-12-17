@@ -20,6 +20,8 @@ selector, page zoom and scanned-page rendering were removed in M2.20. There are 
   no मूळ पाने), navigation, boundaries, settings and bookmark ids.
 - Not verified: behaviour on any phone with this change, performance, iOS, real Devanagari text.
 
+Typography and layout: see `docs/M2.22-typography-layout.md`.
+
 The sections below are the earlier brief status and design notes, kept for history.
 
 Status of the "text reader: fixed pagination and realistic page curl" brief. Placeholder content only:

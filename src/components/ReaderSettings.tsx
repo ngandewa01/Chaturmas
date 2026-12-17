@@ -63,12 +63,12 @@ export function ReaderSettings({ layout, onLayout, paperKey, onPaper, fontSize, 
             />
             <>
                 <Row label={`अक्षराचा आकार ${fontSize}`}>
-                  <IconButton icon="remove" label="अक्षर लहान करा" onPress={() => sizeIndex > 0 && onFontSize(readerSettings.fontSizes[sizeIndex - 1])} testID="font-smaller" />
-                  <IconButton icon="add" label="अक्षर मोठे करा" onPress={() => sizeIndex < readerSettings.fontSizes.length - 1 && onFontSize(readerSettings.fontSizes[sizeIndex + 1])} testID="font-larger" />
+                  <IconButton icon="remove" label="अक्षर लहान करा" disabled={sizeIndex <= 0} onPress={() => onFontSize(readerSettings.fontSizes[sizeIndex - 1])} testID="font-smaller" />
+                  <IconButton icon="add" label="अक्षर मोठे करा" disabled={sizeIndex >= readerSettings.fontSizes.length - 1} onPress={() => onFontSize(readerSettings.fontSizes[sizeIndex + 1])} testID="font-larger" />
                 </Row>
                 <Row label={`ओळींमधील अंतर ${lineSpacing}`}>
-                  <IconButton icon="remove" label="अंतर कमी करा" onPress={() => spacingIndex > 0 && onLineSpacing(readerSettings.lineSpacing[spacingIndex - 1])} testID="spacing-less" />
-                  <IconButton icon="add" label="अंतर वाढवा" onPress={() => spacingIndex < readerSettings.lineSpacing.length - 1 && onLineSpacing(readerSettings.lineSpacing[spacingIndex + 1])} testID="spacing-more" />
+                  <IconButton icon="remove" label="अंतर कमी करा" disabled={spacingIndex <= 0} onPress={() => onLineSpacing(readerSettings.lineSpacing[spacingIndex - 1])} testID="spacing-less" />
+                  <IconButton icon="add" label="अंतर वाढवा" disabled={spacingIndex >= readerSettings.lineSpacing.length - 1} onPress={() => onLineSpacing(readerSettings.lineSpacing[spacingIndex + 1])} testID="spacing-more" />
                 </Row>
             </>
             <View accessibilityRole="radiogroup" accessibilityLabel="पानाचा रंग" style={{ flexDirection: 'row', gap: space.xs }}>
@@ -100,7 +100,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   const { space } = useAppTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <AppText variant="label">{label}</AppText>
+      <AppText variant="label" accessibilityLiveRegion="polite">{label}</AppText>
       <View style={{ flexDirection: 'row', gap: space.xs }}>{children}</View>
     </View>
   );

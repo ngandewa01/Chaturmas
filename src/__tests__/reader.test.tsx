@@ -104,3 +104,43 @@ describe('the reader is the modern text reader only', () => {
     jest.useRealTimers();
   });
 });
+
+describe('text layout and settings', () => {
+  const flat = (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+
+  it('sets Devanagari line breaking and keeps the paragraph size in step with the settings', async () => {
+    jest.useFakeTimers();
+    const q = await open();
+    const text = q.getAllByTestId('page-text')[0];
+    expect(text.props.textBreakStrategy).toBe('highQuality');
+    expect(text.props.android_hyphenationFrequency).toBe('none');
+    expect(flat(text.props.style)).toMatchObject({ fontSize: 18, lineHeight: Math.round(18 * 1.8) });
+    await fireEvent.press(q.getByTestId('reader-settings'));
+    await fireEvent.press(q.getByTestId('font-larger'));
+    await fireEvent.press(q.getByTestId('spacing-more'));
+    expect(flat(q.getAllByTestId('page-text')[0].props.style)).toMatchObject({ fontSize: 20, lineHeight: 40 });
+    jest.useRealTimers();
+  });
+
+  it('puts the chapter heading on the first page of the chapter only, and marks each page as a sample', async () => {
+    jest.useFakeTimers();
+    const q = await open();
+    const chapter = PLACEHOLDER_MANIFEST.chapters[0].title;
+    expect(q.getAllByText(chapter)).toHaveLength(1); // pages 2 and 3 continue the chapter
+    expect(q.getAllByText(/नमुना पान/).length).toBeGreaterThan(0);
+    jest.useRealTimers();
+  });
+
+  it('disables text size and spacing buttons at their limits', async () => {
+    jest.useFakeTimers();
+    const q = await open();
+    await fireEvent.press(q.getByTestId('reader-settings'));
+    for (let i = 0; i < 8; i++) await fireEvent.press(q.getByTestId('font-larger'));
+    for (let i = 0; i < 4; i++) await fireEvent.press(q.getByTestId('spacing-more'));
+    expect(q.getByTestId('font-larger').props.accessibilityState.disabled).toBe(true);
+    expect(q.getByTestId('spacing-more').props.accessibilityState.disabled).toBe(true);
+    expect(q.getByTestId('font-smaller').props.accessibilityState.disabled).toBe(false);
+    expect(flat(q.getAllByTestId('page-text')[0].props.style)).toMatchObject({ fontSize: 26, lineHeight: 52 });
+    jest.useRealTimers();
+  });
+});

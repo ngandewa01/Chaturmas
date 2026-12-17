@@ -9,7 +9,7 @@ import { IconButton } from '@/components/Buttons';
 import { CrossFade } from '@/components/Motion';
 import { CollapsingBar } from '@/components/CollapsingBar';
 import { PageLayout, ReaderSettings } from '@/components/ReaderSettings';
-import { BookPage, PageTurnView, usePageTurn } from '@/components/BookPage';
+import { BookPage, PageTurnView, toDevanagari, usePageTurn } from '@/components/BookPage';
 import { PageScrollView, usePageScroll } from '@/components/PageScroll';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { Paper, PaperKey, paperThemes, readerSettings } from '@/theme/tokens';
@@ -143,7 +143,16 @@ export default function ReaderScreen() {
   );
 }
 
-/** One page: a small ornament on the first page, then justified serif Marathi text. No book text yet. */
+/** Widest the text column gets, so a tablet or landscape page keeps a comfortable line length. */
+const MEASURE = 560;
+/** The chapter heading is a little larger than the text and follows the reader's text size. */
+const HEADING_SCALE = 1.25;
+
+/**
+ * One page, built from its manifest blocks: a small ornament and the chapter heading on the first page of
+ * a chapter, then justified serif Marathi text. The blocks are placeholders, so each page says so and names
+ * itself; no book text exists yet.
+ */
 function TextPage({
   index,
   paper,
@@ -159,22 +168,45 @@ function TextPage({
 }) {
   const { space, colors } = useAppTheme();
   const lineHeight = useMemo(() => Math.round(fontSize * lineSpacing), [fontSize, lineSpacing]);
+  const pages = PLACEHOLDER_MANIFEST.pages;
+  const chapter = PLACEHOLDER_MANIFEST.chapters.find((c) => c.id === pages[index].chapterId);
+  const startsChapter = index === 0 || pages[index - 1].chapterId !== pages[index].chapterId;
   // A page held to one screen scrolls inside. Gesture handler's ScrollView lets a vertical drag
   // scroll the text while a horizontal one turns the page.
   const Body = contained ? GestureScrollView : View;
   return (
     <Body {...(contained ? { showsVerticalScrollIndicator: false } : null)} accessibilityLabel={`आधुनिक मजकूर, पान ${index + 1}`}>
-      {index === 0 ? (
-        <View style={[styles.ornament, { marginBottom: space.md }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
-          <View style={[styles.ornamentDiamond, { borderColor: colors.accent, marginHorizontal: space.xs }]} />
-          <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
-        </View>
-      ) : null}
-      <AppText variant="readerBody" style={{ fontSize, lineHeight, color: paper.text, textAlign: 'justify' }}>
-        {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
-      </AppText>
-      <AppText variant="caption" style={{ color: paper.muted, marginTop: space.md }}>{PLACEHOLDER_NOTE}</AppText>
+      <View style={{ width: '100%', maxWidth: MEASURE, alignSelf: 'center' }}>
+        {startsChapter ? (
+          <>
+            <View style={[styles.ornament, { marginBottom: space.sm }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
+              <View style={[styles.ornamentDiamond, { borderColor: colors.accent, marginHorizontal: space.xs }]} />
+              <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
+            </View>
+            <AppText
+              variant="title"
+              accessibilityRole="header"
+              style={{ color: paper.text, textAlign: 'center', fontSize: Math.round(fontSize * HEADING_SCALE), lineHeight: Math.round(fontSize * HEADING_SCALE * 1.5), marginBottom: Math.round(lineHeight * 0.6) }}
+            >
+              {chapter?.title}
+            </AppText>
+          </>
+        ) : null}
+        {/* Devanagari: highQuality balances the lines of justified text, and there is no hyphenation in Marathi. */}
+        <AppText
+          variant="readerBody"
+          testID="page-text"
+          textBreakStrategy="highQuality"
+          android_hyphenationFrequency="none"
+          style={{ fontSize, lineHeight, color: paper.text, textAlign: 'justify' }}
+        >
+          {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
+        </AppText>
+        <AppText variant="caption" style={{ color: paper.muted, marginTop: Math.round(lineHeight * 0.6) }}>
+          {`${PLACEHOLDER_NOTE} · नमुना पान ${toDevanagari(index + 1)}`}
+        </AppText>
+      </View>
     </Body>
   );
 }
