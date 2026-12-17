@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { AccessibilityInfo, Text } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { createGestureController } from 'react-native-gesture-handler/jest-utils';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
-import { BookPage, PageTurnView, shouldCommit, turnProgress, toDevanagari, usePageTurn } from '@/components/BookPage';
-import { coneCurl, conePoint } from '@/components/curlGeometry';
-import { ROLL_R, curlUniforms, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
+import { BookPage, PageTurnView, onPage, toDevanagari, usePageTurn } from '@/components/BookPage';
+import { curlPoint, grabPoint } from '@/components/curlGeometry';
+import { holdPose } from '@/components/PageCurl';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { paperThemes } from '@/theme/tokens';
 
@@ -105,149 +106,239 @@ describe('page identity while turning', () => {
   });
 });
 
-describe('finger tracking', () => {
-  it('maps a drag to how far the page has turned', () => {
-    // Forward: starts flat, the finger moves left; 0.85 of the width carries it all the way.
-    expect(turnProgress(1, 0, 300)).toBeCloseTo(0);
-    expect(turnProgress(1, -127.5, 300)).toBeCloseTo(0.5);
-    expect(turnProgress(1, -255, 300)).toBeCloseTo(1);
-    expect(turnProgress(1, -400, 300)).toBe(1); // clamped
-    expect(turnProgress(1, 40, 300)).toBe(0); // dragging the wrong way does nothing
-    // Back: the page waits off the left edge (1) and follows the finger right.
-    expect(turnProgress(-1, 0, 300)).toBeCloseTo(1);
-    expect(turnProgress(-1, 127.5, 300)).toBeCloseTo(0.5);
-    expect(turnProgress(-1, 400, 300)).toBe(0);
+// The page area used below. The page is flat, so its paper is the whole area.
+const AREA = { width: 300, height: 500 };
+const PAPER = { w: 300, h: 500 };
+
+let current: ReturnType<typeof usePageTurn> | null = null;
+const keep = (turn: ReturnType<typeof usePageTurn>) => {
+  current = turn;
+};
+type Shrink = { top: number; bottom: number } | null;
+function DragHarness({ onTurn, shrink = null }: { onTurn: typeof keep; shrink?: Shrink }) {
+  const turn = usePageTurn(3);
+  useEffect(() => onTurn(turn));
+  return (
+    <>
+      <Text testID="page">{String(turn.page)}</Text>
+      <PageTurnView turn={turn} paper="#fff" renderKey="t" shrink={shrink} renderPage={(i) => <Text>{`leaf ${i}`}</Text>} />
+    </>
+  );
+}
+
+async function setUpDrag(shrink: Shrink = null) {
+  const q = await render(
+    <GestureHandlerRootView>
+      <ThemeProvider initial="light"><DragHarness onTurn={keep} shrink={shrink} /></ThemeProvider>
+    </GestureHandlerRootView>,
+  );
+  await fireEvent(q.getByTestId('page-turn'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, ...AREA } } });
+  const turn = () => current!;
+  /** A drag from (x0, y0) to (x, y), released at velocityX px/s. */
+  const drag = async (x0: number, y0: number, x: number, y: number, velocityX = 0, release = true) => {
+    const pan = createGestureController(turn().pan);
+    const at = (px: number, py: number) => ({ x: px, y: py, translationX: px - x0, translationY: py - y0, velocityX, velocityY: 0 });
+    await act(async () => {
+      pan.begin(at(x0, y0));
+      pan.activate(at(x0 + Math.sign(x - x0) * 12, y0));
+      pan.update(at((x0 + x) / 2, (y0 + y) / 2));
+      pan.update(at(x, y));
+      if (release) pan.end(at(x, y));
+    });
+  };
+  return { q, turn, drag, page: () => q.getByTestId('page').props.children };
+}
+
+describe('dragging a page', () => {
+  it('takes hold of the fore-edge at the touch and carries it under the finger', async () => {
+    const { turn, drag } = await setUpDrag();
+    await drag(290, 250, 60, 262, 0, false);
+    const { hold } = turn();
+    const held = grabPoint(290, 250, PAPER.w, PAPER.h);
+    expect(hold.hx.get()).toBe(PAPER.w);
+    expect(hold.hy.get()).toBeCloseTo(held.y, 9);
+    // After this long a drag the held point has caught up with the finger.
+    const g = curlPoint(holdPose(hold, PAPER), hold.hx.get(), hold.hy.get());
+    expect(Math.hypot(g.x - 60, g.y - 262)).toBeLessThan(3);
   });
 
-  it('completes a forward turn past 40% or on a left flick, and settles back otherwise', () => {
-    expect(shouldCommit(1, 0.5, 0)).toBe(true);
-    expect(shouldCommit(1, 0.3, 0)).toBe(false);
-    expect(shouldCommit(1, 0.1, -800)).toBe(true); // quick flick left
-    expect(shouldCommit(1, 0.5, 800)).toBe(false); // flicked back to the right
+  it('turns the page once the finger has travelled 40% of the width', async () => {
+    const { drag, page } = await setUpDrag();
+    await drag(290, 400, 160, 390); // 130 px of 300
+    expect(page()).toBe('1');
   });
 
-  it('completes a backward turn past 40% or on a right flick', () => {
-    expect(shouldCommit(-1, 0.5, 0)).toBe(true);
-    expect(shouldCommit(-1, 0.8, 0)).toBe(false);
-    expect(shouldCommit(-1, 0.9, 800)).toBe(true);
-    expect(shouldCommit(-1, 0.3, -800)).toBe(false);
+  it('settles back after a short, slow drag, and turns on a quick flick', async () => {
+    const { drag, page } = await setUpDrag();
+    await drag(290, 400, 220, 395); // 70 px
+    expect(page()).toBe('0');
+    await drag(290, 400, 250, 400, -900); // a flick
+    expect(page()).toBe('1');
+  });
+
+  it('turns back with a drag to the right, and not before the first page', async () => {
+    const { drag, page, turn } = await setUpDrag();
+    await drag(150, 300, 290, 300); // to the right on the first page: nothing to turn back to
+    expect(page()).toBe('0');
+    expect(turn().leaf).toBeNull();
+    await drag(290, 300, 100, 300);
+    expect(page()).toBe('1');
+    await drag(60, 300, 230, 310);
+    expect(page()).toBe('0');
+  });
+
+  it('brings the previous page in from off the left edge', async () => {
+    const { drag, turn } = await setUpDrag();
+    await drag(290, 300, 100, 300);
+    // Just started: the previous page is the leaf, still turned, its roll off the left edge.
+    await drag(60, 300, 75, 300, 0, false);
+    expect(turn().leaf).toBe(0);
+    let c = holdPose(turn().hold, PAPER);
+    expect(c.ok).toBe(true);
+    expect(c.ox + c.nx * c.r).toBeLessThan(0);
+    // Further on, it has come in over the page, behind the finger.
+    await drag(60, 300, 210, 300, 0, false);
+    c = holdPose(turn().hold, PAPER);
+    const edge = curlPoint(c, PAPER.w, 300).x; // where its fore-edge is drawn
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(210);
+  });
+
+  // With the menu open the page is drawn smaller (PageTurnView's shrink), but the finger still holds the paper.
+  const MENU = { top: 100, bottom: 40 };
+
+  it('keeps hold under the finger while the menu shows the page smaller', async () => {
+    const { turn, drag } = await setUpDrag(MENU);
+    const s = turn().zoom.get();
+    const ty = turn().zoomY.get();
+    expect(s).toBeCloseTo((500 - 100 - 40 - 2 * 12) / 500, 9);
+    expect(ty).toBe(30);
+    // Where a page point is drawn on screen; onPage undoes it.
+    const screen = (x: number, y: number) => ({ x: 150 + (x - 150) * s, y: 250 + ty + (y - 250) * s });
+    const a = screen(290, 250);
+    const b = screen(60, 262);
+    const back = onPage(b.x, b.y, AREA.width, AREA.height, s, ty);
+    expect(back.x).toBeCloseTo(60, 9);
+    expect(back.y).toBeCloseTo(262, 9);
+    await drag(a.x, a.y, b.x, b.y, 0, false);
+    const { hold } = turn();
+    expect(hold.hx.get()).toBe(PAPER.w);
+    expect(hold.hy.get()).toBeCloseTo(grabPoint(290, 250, PAPER.w, PAPER.h).y, 9);
+    const g = curlPoint(holdPose(hold, PAPER), hold.hx.get(), hold.hy.get());
+    expect(Math.hypot(g.x - 60, g.y - 262)).toBeLessThan(3);
+  });
+
+  it('lands a released turn only once both springs have finished, so the page never flattens while still lifted', async () => {
+    const reanimated = jest.requireMock('react-native-reanimated') as { withSpring: (...args: unknown[]) => unknown };
+    const pending: ((finished?: boolean) => void)[] = [];
+    const spy = jest.spyOn(reanimated, 'withSpring').mockImplementation((to: unknown, _config: unknown, done?: unknown) => {
+      if (typeof done === 'function') pending.push(done as (finished?: boolean) => void);
+      return to;
+    });
+    try {
+      const { drag, page } = await setUpDrag();
+      await drag(290, 400, 160, 390); // far enough to turn
+      expect(pending).toHaveLength(2); // one spring across, one up or down
+      expect(page()).toBe('0');
+      await act(async () => pending[0](false)); // interrupted: does not count
+      await act(async () => pending[1](true));
+      expect(page()).toBe('0'); // one spring has finished, the other is still moving the paper
+      await act(async () => pending[0](true));
+      expect(page()).toBe('1');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('measures the 40% in page pixels while the page is drawn smaller', async () => {
+    const { drag, page } = await setUpDrag(MENU);
+    await drag(250, 300, 150, 300); // 100 px on screen is 149 px of the 300 px page at this scale
+    expect(page()).toBe('1');
+  });
+
+  /** A pan event: where the gesture reports the touch, and how far it has travelled. */
+  const ev = (x: number, y: number, translationX: number, translationY: number) => ({ x, y, translationX, translationY, velocityX: 0, velocityY: 0 });
+
+  it('keeps the page under the finger when a second finger touches the page or one lifts', async () => {
+    const { turn } = await setUpDrag();
+    const pan = createGestureController(turn().pan);
+    await act(async () => {
+      pan.begin(ev(290, 400, 0, 0));
+      pan.activate(ev(278, 400, -12, 0));
+      pan.update(ev(120, 400, -170, 0));
+    });
+    const { hold } = turn();
+    const before = { x: hold.fx.get(), y: hold.fy.get() };
+    // A second finger comes down: the reported touch jumps to it (Android) or to between the fingers (iOS),
+    // while the travel carries on from where it was.
+    await act(async () => {
+      pan.update(ev(80, 350, -172, 0));
+    });
+    expect(Math.hypot(hold.fx.get() - before.x, hold.fy.get() - before.y)).toBeLessThan(3);
+  });
+
+  it('lets go of a drag when the page is opened elsewhere (the scrubber), and still turns afterwards', async () => {
+    jest.useFakeTimers();
+    try {
+      const { turn, drag, page } = await setUpDrag();
+      const pan = createGestureController(turn().pan);
+      await act(async () => {
+        pan.begin(ev(290, 400, 0, 0));
+        pan.activate(ev(278, 400, -12, 0));
+        pan.update(ev(200, 400, -90, 0));
+      });
+      expect(turn().leaf).toBe(0); // page 0 is being turned
+      await act(async () => turn().jumpTo(1)); // the finger is still down
+      expect(page()).toBe('1');
+      expect(turn().leaf).toBeNull();
+      // The old drag no longer moves a page, and lifting it turns nothing.
+      await act(async () => {
+        pan.update(ev(100, 400, -190, 0));
+        pan.end(ev(100, 400, -190, 0));
+      });
+      expect(page()).toBe('1');
+      expect(turn().leaf).toBeNull();
+      // Nothing is left waiting for a turn that will never land: the arrows and a new drag still turn.
+      await act(async () => turn().next());
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      expect(page()).toBe('2');
+      await drag(60, 300, 230, 310);
+      expect(page()).toBe('1');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 
-describe('page fold geometry', () => {
-  const W = 300;
-  const H = 500;
-
-  it('starts flat at the bottom-right corner and ends as a vertical line on the left edge', () => {
-    const start = foldPose(0, W, H, 1);
-    expect(start.mx).toBeCloseTo(W);
-    expect(start.my).toBeCloseTo(H);
-    expect(start.len).toBeCloseTo(0);
-    const end = foldPose(1, W, H, 1);
-    expect(end.mx).toBeCloseTo(0); // fold on the left edge
-    expect(end.phi).toBeCloseTo(0); // vertical fold
-  });
-
-  it('folds along the perpendicular bisector of the corner and where it was pulled', () => {
-    const p = 0.4;
-    const f = foldPose(p, W, H, 1);
-    // The pulled corner F is the reflection of C=(W,H) across the fold; so M is their midpoint
-    // and the normal points from F to C.
-    const nx = Math.cos(f.phi);
-    const ny = Math.sin(f.phi);
-    const fx = W - 2 * W * p;
-    expect(f.mx).toBeCloseTo((W + fx) / 2);
-    expect(f.len).toBeGreaterThan(0);
-    expect(nx * (W - fx) + ny * (H - (f.my * 2 - H))).toBeCloseTo(f.len); // (C-F) is along the normal
-    expect(ny).toBeGreaterThan(0); // the corner rises, so the fold leans
-  });
-
-  it('lifts from the top corner as a mirror image of the bottom', () => {
-    const bottom = foldPose(0.4, W, H, 1);
-    const top = foldPose(0.4, W, H, 0);
-    expect(top.mx).toBeCloseTo(bottom.mx);
-    expect(top.my).toBeCloseTo(H - bottom.my);
-    expect(top.phi).toBeCloseTo(-bottom.phi);
-    expect(foldPose(0, W, H, 0).my).toBeCloseTo(0); // starts at the top-right corner
-  });
-
-  it('folds vertically all the way when taken at mid-height, and leans more the nearer the edge', () => {
-    for (const p of [0.1, 0.5, 0.9]) expect(foldPose(p, W, H, 0.5).phi).toBeCloseTo(0);
-    expect(foldPose(0.4, W, H, 0.5).my).toBeCloseTo(H / 2);
-    expect(foldPose(0.4, W, H, 0.75).phi).toBeGreaterThan(0);
-    expect(foldPose(0.4, W, H, 1).phi).toBeGreaterThan(foldPose(0.4, W, H, 0.75).phi);
-  });
-
-  it('leans with the finger: up and down tilt a mid-height fold opposite ways, and it ends vertical', () => {
-    expect(foldPose(0.4, W, H, 0.5, 0.2).phi).toBeLessThan(0);
-    expect(foldPose(0.4, W, H, 0.5, -0.2).phi).toBeGreaterThan(0);
-    expect(foldPose(1, W, H, 0.5, 0.3).phi).toBeCloseTo(0);
-  });
-
-  it('gives the shader a unit normal; a corner lift is a cone and a middle grab a (nearly) cylinder', () => {
-    const mid = curlUniforms(0.4, W, H, 0.5, 0);
-    expect(mid.ok).toBe(true);
-    expect(Math.hypot(mid.nx, mid.ny)).toBeCloseTo(1);
-    const corner = curlUniforms(0.4, W, H, 1, 0);
-    expect(corner.gamma).toBeCloseTo(0.12, 2);
-    expect(mid.gamma).toBeLessThan(0.03); // the apex is far off the page, so the roll hardly widens
-    expect(curlUniforms(0.4, W, H, 0.5, 0.3).gamma).toBeGreaterThan(mid.gamma); // leaning towards a corner makes it a cone again
-    expect(mid.ay).toBeGreaterThan(H); // the middle grab's apex is below the page
-  });
-
-  it('puts the cone apex where the fold leaves the page, on the side of the grabbed corner', () => {
-    for (const grab of [1, 0]) {
-      for (const p of [0.1, 0.3, 0.5, 0.7]) {
-        const c = coneCurl(p, W, H, grab, 0);
-        expect(c.ok).toBe(true);
-        const onEdge = Math.abs(c.ay) < 1e-6 || Math.abs(c.ay - H) < 1e-6 || Math.abs(c.ax) < 1e-6 || Math.abs(c.ax - W) < 1e-6;
-        expect(onEdge).toBe(true);
-        expect(Math.abs(c.ay - (grab === 1 ? H : 0))).toBeLessThan(1e-6); // bottom grab: apex on the bottom edge
-        expect(c.tx * c.nx + c.ty * c.ny).toBeCloseTo(0); // t is along the fold, n across it
-        expect(c.ty * (grab === 1 ? 1 : -1)).toBeLessThan(0); // t runs from the apex into the page
-      }
+describe('a page coming back on the layered curl', () => {
+  it('goes over the page being read a frame after it appears, once its curl has reached it', async () => {
+    jest.useFakeTimers();
+    try {
+      const q = await render(
+        <GestureHandlerRootView>
+          <ThemeProvider initial="light"><Harness /></ThemeProvider>
+        </GestureHandlerRootView>,
+      );
+      await fireEvent.press(q.getByTestId('next'));
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      const z = (i: number) => StyleSheet.flatten(q.getByTestId(`page-${i}`).props.style).zIndex ?? 0;
+      await fireEvent.press(q.getByTestId('prev')); // page 0 comes back over page 1
+      expect(z(0)).toBeLessThanOrEqual(z(1)); // first under it, where showing flat for a frame does no harm
+      await act(async () => {
+        jest.advanceTimersByTime(20); // a frame
+      });
+      expect(z(0)).toBeGreaterThan(z(1));
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      expect(q.getByTestId('page').props.children).toBe('0');
+    } finally {
+      jest.useRealTimers();
     }
-  });
-
-  it('carries the pulled corner to the finger, within a few pixels while it is on the page', () => {
-    for (const grab of [1, 0.5, 0]) {
-      for (const p of [0.1, 0.3, 0.5]) {
-        const c = coneCurl(p, W, H, grab, 0);
-        const cy = grab * H;
-        const ux = (W - c.ax) * c.tx + (cy - c.ay) * c.ty;
-        const vv = (W - c.ax) * c.nx + (cy - c.ay) * c.ny;
-        const g = conePoint(Math.hypot(ux, vv), Math.atan2(vv, ux), c.gamma);
-        const f = foldPose(p, W, H, grab, 0);
-        const fx = 2 * f.mx - W;
-        const fy = 2 * f.my - cy;
-        expect(Math.hypot(c.ax + c.tx * g.u + c.nx * g.v - fx, c.ay + c.ty * g.u + c.ny * g.v - fy)).toBeLessThan(20);
-      }
-    }
-  });
-
-  it('keeps the page flat when there is no fold, and the apex moves smoothly as the page turns', () => {
-    expect(curlUniforms(0, W, H, 1, 0).ok).toBe(false);
-    expect(curlUniforms(0, W, H, 1, 0).ax).toBeGreaterThan(W * 100);
-    let prev = coneCurl(0.02, W, H, 1, 0);
-    for (let p = 0.03; p < 0.9; p += 0.01) {
-      const c = coneCurl(p, W, H, 1, 0);
-      expect(Math.hypot(c.ax - prev.ax, c.ay - prev.ay)).toBeLessThan(15); // no jumps between frames
-      expect(c.nx * prev.nx + c.ny * prev.ny).toBeGreaterThan(0.9);
-      prev = c;
-    }
-  });
-
-  it('grows the roll from nothing so a small lift does not jump', () => {
-    expect(foldPose(0, W, H, 1).u0).toBeCloseTo(0);
-    expect(foldPose(0.01, W, H, 1).u0).toBeGreaterThan(-5);
-    expect(foldPose(0.5, W, H, 1).u0).toBeCloseTo(-(Math.PI * ROLL_R) / 2); // full roll
-  });
-
-  it('fades the shadow in and out and reaches every corner', () => {
-    expect(foldShadow(0)).toBe(0);
-    expect(foldShadow(0.5)).toBe(1);
-    expect(foldShadow(1)).toBe(0);
-    expect(foldReach(W, H)).toBeGreaterThanOrEqual(Math.hypot(W, H));
   });
 });
 

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { PageTurnView, usePageScrollEvents, usePageTurn, type PageScrollEvents } from '@/components/BookPage';
@@ -37,6 +37,7 @@ function Harness({ renderKey = 'a' }: { renderKey?: string }) {
   return (
     <>
       <Text testID="next" onPress={turn.next}>next</Text>
+      <Text testID="prev" onPress={turn.prev}>prev</Text>
       <PageTurnView turn={turn} paper="#fff" renderKey={renderKey} renderPage={(i) => <ScrollingPage index={i} />} />
     </>
   );
@@ -121,6 +122,28 @@ describe('page texture lifecycle', () => {
     });
     expect(mockCaptured.length).toBeGreaterThan(0); // the capture did finish its pending image...
     expect(mockCaptured.every((i) => i.disposed)).toBe(true); // ...and released it instead of leaking it
+  });
+
+  it('keeps the page being read on top under the GPU curl as a turn starts, in either direction', async () => {
+    // The canvas draws its first frame a little after it appears; until then the flat pages under it show.
+    const q = await render(wrap('a'));
+    await rest();
+    await fireEvent.press(q.getByTestId('next'));
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    await rest(); // on page 1, with pages 0, 1 and 2 captured: turns now use the GPU curl
+    const z = (i: number) => StyleSheet.flatten(q.getByTestId(`page-${i}`).props.style).zIndex ?? 0;
+    // Back: page 0 comes in over page 1, but the canvas draws that. Page 0, earlier in order, must not be raised.
+    await fireEvent.press(q.getByTestId('prev'));
+    expect(z(0)).toBeLessThanOrEqual(z(1));
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    await rest();
+    // Forward: the page being read is the leaf, raised over the next page.
+    await fireEvent.press(q.getByTestId('next'));
+    expect(z(0)).toBeGreaterThan(z(1));
   });
 
   it('keeps working, with nothing leaked, when capture is not available', async () => {

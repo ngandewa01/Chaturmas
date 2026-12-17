@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components/AppText';
 import { AppHeader, ScreenContainer } from '@/components/Layout';
 import { BookmarkButton, PageScrubber, ReadingProgress } from '@/components/Controls';
@@ -56,6 +57,14 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
   const [footerHeight, setFooterHeight] = useState(120); // the menu's bottom panel; the page shrinks to clear it
   const [preview, setPreview] = useState<number | null>(null); // the page under the scrubber thumb while dragging
   const [headerHeight, setHeaderHeight] = useState(128); // the header sits over the pages, which keep room for it
+  // The GPU curl may draw past the page to the edges of the screen, under the system bars and over the status line
+  // below the page, so the frame never cuts it off: a flap lifted by a finger below the corner it holds rises well
+  // above the page. The status line's text, drawn later, stays on top of the paper.
+  const insets = useSafeAreaInsets();
+  const bleed = useMemo(
+    () => ({ left: space.xs + insets.left, right: space.xs + insets.right, top: space.xs + insets.top, bottom: STATUS_HEIGHT + insets.bottom }),
+    [space.xs, insets.left, insets.right, insets.top, insets.bottom],
+  );
 
   // The outer edges of the page turn it (and put the menu away); the middle shows or hides the menu.
   const onTapZone = (zone: -1 | 0 | 1) => {
@@ -117,7 +126,7 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
         <View style={{ flex: 1, paddingHorizontal: isBook ? space.xs : space.md, paddingBottom: isBook ? 0 : space.xs, paddingTop: isBook ? space.xs : 0 }}>
           <CrossFade keyValue={layout}>
             {isBook ? (
-              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${fontKey}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu && !showSettings ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} />
+              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${fontKey}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu && !showSettings ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} bleed={bleed} />
             ) : (
               <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} topInset={headerHeight} />
             )}

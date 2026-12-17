@@ -16,6 +16,20 @@ jest.mock('@expo/vector-icons', () => {
 });
 let mockParams: { page?: string } = {};
 jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() }, useLocalSearchParams: () => mockParams }));
+// The page turn is the real one; what the reader gives it is kept, for the tests to read.
+const mockTurnProps: { bleed?: unknown }[] = [];
+jest.mock('@/components/BookPage', () => {
+  const actual = jest.requireActual('@/components/BookPage');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createElement } = require('react');
+  return {
+    ...actual,
+    PageTurnView: (props: { bleed?: unknown }) => {
+      mockTurnProps.push(props);
+      return createElement(actual.PageTurnView, props);
+    },
+  };
+});
 
 afterEach(async () => {
   await cleanup();
@@ -36,10 +50,10 @@ const freshRepo = () => {
   return new ReaderRepo({ getItem: async (k) => mem.get(k) ?? null, setItem: async (k, v) => void mem.set(k, v) }, BOOK_MANIFEST, 'main');
 };
 
-const open = async () => {
+const open = async (insets = { top: 0, left: 0, right: 0, bottom: 0 }) => {
   const repo = freshRepo();
   const q = await render(
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 780 }, insets }}>
       <GestureHandlerRootView>
         <ThemeProvider initial="light">
           <BookmarksProvider repo={repo}>
@@ -201,6 +215,15 @@ describe('Kindle-style reading: the page first, the menu on a tap', () => {
     expect(q.getByTestId('prev-page')).toBeTruthy();
     await fireEvent.press(q.getByTestId('reader-menu-toggle'));
     expect(q.queryByTestId('reader-settings')).toBeNull();
+    jest.useRealTimers();
+  });
+
+  it('lets the page curl draw out to the edges of the screen, under the system bars and over the status line', async () => {
+    jest.useFakeTimers();
+    mockTurnProps.length = 0;
+    await open({ top: 24, left: 6, right: 10, bottom: 16 });
+    // Past the page's margin (8) and the safe area on each side, and the one-line status (32) below the page.
+    expect(mockTurnProps[mockTurnProps.length - 1].bleed).toEqual({ left: 8 + 6, right: 8 + 10, top: 8 + 24, bottom: 32 + 16 });
     jest.useRealTimers();
   });
 
