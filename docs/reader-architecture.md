@@ -100,6 +100,11 @@ header (back, Aa, bookmark), the settings sheet and the previous / next / progre
 - The menu overlays the page, so opening it never resizes the page or its captured textures.
 - The **scroll** layout is unchanged and always shows its bars.
 
-Not built: the strip of neighbouring pages that shows at the sides while the menu is open, and a draggable
-scrubber (the bar shows progress only). Both change the page geometry the curl textures depend on, so they need
-their own step. Nothing here has been run on a phone yet.
+While the menu is open the pages shrink to 76% and the neighbouring pages slide in at the sides (`peek` in
+`PageTurnView`: transforms only, on wrappers outside the captured views, so page size and textures are unchanged).
+The neighbours are the pages already mounted for capture, so the strips need the GPU path; with the layered
+fallback the pages shrink but no neighbours show. The menu header now has an opaque background and the test label
+moved to the bottom-left so neither overprints the page.
+
+Not built: a draggable scrubber with page numbers (the bar shows progress only). The peek strips are unit-untestable
+here (Skia is off in tests) and have not been seen on a phone.

@@ -91,7 +91,7 @@ export function CollapsingBar({
   return (
     <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="box-none">
       <Animated.View
-        style={[styles.top, fullStyle]}
+        style={[styles.top, { backgroundColor: colors.background, boxShadow: drop }, fullStyle]}
         pointerEvents={mode === 'full' ? 'box-none' : 'none'}
         onLayout={(e) => {
           height.set(e.nativeEvent.layout.height);

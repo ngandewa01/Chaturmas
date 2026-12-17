@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Easing, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { type SharedValue, Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { AppText } from './AppText';
@@ -24,6 +24,10 @@ export const toDevanagari = (n: number) => String(n).replace(/\d/g, (d) => DEVAN
 const EDGE = 8; // room for the stacked page edges on the fore-edge and bottom
 const TURN_MS = 520;
 const PENDING = 2;
+/** How much the pages shrink while the menu is open, and the gap between a page and its neighbour. */
+const PEEK_SHRINK = 0.24;
+const PEEK_GAP = 14;
+const peekEasing = Easing.bezier(0.23, 1, 0.32, 1); // ease-out: the strip answers the tap at once
 /** Finger travel, as a fraction of the page width, that carries a turn from start to finish. */
 const TRAVEL = 0.85;
 // The page moves across the screen, so it uses ease-in-out rather than the UI ease-out.
@@ -93,6 +97,12 @@ export function BookPage({
       </View>
     </View>
   );
+}
+
+/** Slides a page sideways as the menu opens (neighbours only: the current page has offset 0). */
+function PeekShift({ p, offset, children }: { p: SharedValue<number>; offset: number; children: React.ReactNode }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: offset * p.get() }] }));
+  return <Animated.View style={[StyleSheet.absoluteFill, style]} pointerEvents="box-none">{children}</Animated.View>;
 }
 
 /** Which part of the page a tap landed on: the outer 28% on each side turn the page, the middle opens the menu. */
@@ -310,8 +320,11 @@ export function PageTurnView({
   renderKey,
   renderPage,
   onTapZone,
+  peek = false,
 }: {
   turn: ReturnType<typeof usePageTurn>;
+  /** The menu is open: the pages shrink and the neighbouring pages show at the sides, as in a Kindle. */
+  peek?: boolean;
   /** A tap on the page: -1 the left edge, 0 the middle, 1 the right edge (see `tapZone`). */
   onTapZone?: (zone: -1 | 0 | 1) => void;
   /** Colour of the page's underside. */
@@ -334,6 +347,13 @@ export function PageTurnView({
     },
   });
   const gesture = useSimultaneousGestures(turn.pan, tap);
+  // Peek: transforms only, so the pages are never resized and their textures stay valid.
+  const reduced = useReducedMotion();
+  const peekP = useSharedValue(0);
+  useEffect(() => {
+    peekP.set(reduced ? (peek ? 1 : 0) : withTiming(peek ? 1 : 0, { duration: 220, easing: peekEasing }));
+  }, [peek, reduced, peekP]);
+  const groupStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - PEEK_SHRINK * peekP.get() }] }));
 
   // Textures of the current, previous and next pages, captured while the reader is at rest, so a turn
   // starts with both pages ready and does no work while the finger is down.
@@ -418,14 +438,15 @@ export function PageTurnView({
           setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
         }}
       >
+        <Animated.View style={[StyleSheet.absoluteFill, groupStyle]} pointerEvents="box-none">
         {skia ? <PageEdges color={edgeColor} shadow={drop} /> : null}
         {shown.map((index) => {
           const turning = index === leaf;
           const resting = index === base || turning;
           const curled = turning && !gpu;
           return (
+            <PeekShift key={index} p={peekP} offset={index < base ? -(size.w + PEEK_GAP) : index > base && !turning ? size.w + PEEK_GAP : 0}>
             <View
-              key={index}
               ref={attach(index)}
               collapsable={false}
               pointerEvents={turning || !resting ? 'none' : 'auto'}
@@ -443,8 +464,10 @@ export function PageTurnView({
               />
               </PageEdgesContext.Provider>
             </View>
+            </PeekShift>
           );
         })}
+        </Animated.View>
         {CURL_DEBUG_LABEL ? (
           <View pointerEvents="none" style={styles.debugLabel}>
             <AppText variant="label" style={{ color: '#fff' }}>{curlStatus}</AppText>
@@ -466,6 +489,6 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
   turnArea: { flex: 1, overflow: 'hidden' },
   turningLeaf: { zIndex: 1 },
-  debugLabel: { position: 'absolute', top: 4, left: 4, zIndex: 5, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
+  debugLabel: { position: 'absolute', bottom: 12, left: 8, zIndex: 5, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   preloaded: { zIndex: -1 }, // behind the current page, drawn in full so it can be captured
 });
