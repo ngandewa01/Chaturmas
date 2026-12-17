@@ -37,6 +37,7 @@ Newest last. Check a download with `sha256sum <file>` (or `shasum -a 256` on a M
 | [sampurn-chaturmas-0.2.21-04e02e6.apk](sampurn-chaturmas-0.2.21-04e02e6.apk) | 0.2.21 | 22 | `04e02e6` | 2026-12-17T08:31:40Z | 49381838 | `124c5da17d3afd09993d1dda804b19b8c9e0505a937bba7abf7304fb2f990595` |
 | [sampurn-chaturmas-0.2.22-2c95f18.apk](sampurn-chaturmas-0.2.22-2c95f18.apk) | 0.2.22 | 23 | `2c95f18` | 2026-12-17T12:41:42Z | 49421406 | `7c8add9c7c19386c6e16aabef730413fc5088a601937e9bcfb1c4e3e8bee9c72` |
 | [sampurn-chaturmas-0.2.23-63ced4f.apk](sampurn-chaturmas-0.2.23-63ced4f.apk) | 0.2.23 | 24 | `63ced4f` | 2026-12-17T13:12:23Z | 49421590 | `156965ba69761e461b8d512a1d53b0aab5f842f008ba343bf3cf41ec99110c86` |
+| [sampurn-chaturmas-0.2.26-2f8ed08.apk](sampurn-chaturmas-0.2.26-2f8ed08.apk) | 0.2.26 | 27 | `2f8ed08` | 2026-12-17T15:52:05Z | 49438290 | `037a7e49b5b95251a9e7e88241da78e2b54908ff5bb95f8c4e306eb9dd822c53` |
 
 Builds are made and uploaded with `scripts/apk-test-build.sh` in the source branch
 (see `docs/apk-test-builds.md` there).
