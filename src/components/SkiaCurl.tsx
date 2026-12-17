@@ -6,6 +6,9 @@ import { CURL_SKSL } from './curlShader';
 import { curlUniforms, type PageSize } from './PageCurl';
 
 /** The compiled shader; null if the device rejects it, in which case callers keep the layered curl. */
+// The lifting page's layer has zIndex 1; the canvas must be above it or the curl is hidden behind the flat page.
+const styles = StyleSheet.create({ canvas: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 3 } });
+
 const effect = Skia.RuntimeEffect.Make(CURL_SKSL);
 export const skiaCurlAvailable = effect !== null;
 export { makeImageFromView };
@@ -45,7 +48,7 @@ export function SkiaCurl({
   if (!effect) return null;
   const rect = { x: 0, y: 0, width: w, height: h };
   return (
-    <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+    <Canvas style={styles.canvas} pointerEvents="none">
       <Fill>
         <Shader source={effect} uniforms={uniforms}>
           <ImageShader image={front} fit="fill" rect={rect} />

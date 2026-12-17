@@ -39,8 +39,8 @@ half4 main(float2 p) {
     if (inside(src2)) {
       half3 c = front.eval(src2).rgb;
       half3 col = mix(c, half3(paper), 0.80);       // text shows faintly, mirrored
-      float lit = 0.58 + 0.42 * pow(sin(t2), 0.8);   // dark as it turns away
-      float shine = 0.22 * pow(sin(t2), 14.0);       // highlight along the top of the roll
+      float lit = 0.58 + 0.42 * pow(max(sin(t2), 0.0), 0.8);   // dark as it turns away
+      float shine = 0.22 * pow(max(sin(t2), 0.0), 14.0);       // highlight along the top of the roll
       return half4(col * lit + shine, 1.0);
     }
     float2 src1 = p + n * (r * t1 - s);

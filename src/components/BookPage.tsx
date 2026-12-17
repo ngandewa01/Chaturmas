@@ -339,7 +339,18 @@ export function PageTurnView({
   const front = leaf !== null && textures.key === key ? textures.images[leaf] : undefined;
   const under = textures.key === key ? textures.images[base] : undefined;
   const gpu = skia !== null && front !== undefined && under !== undefined;
-  const curlStatus = skia === null ? 'Skia unavailable: layered curl' : captureFailed ? 'capture failed: layered curl' : under === undefined ? 'preparing pages: layered curl' : 'GPU curl';
+  const curlStatus =
+    skia === null
+      ? 'Skia unavailable: layered curl'
+      : captureFailed
+        ? 'capture failed: layered curl'
+        : leaf !== null
+          ? gpu
+            ? 'GPU curl'
+            : 'pages not ready: layered curl'
+          : under === undefined
+            ? 'preparing pages…'
+            : 'GPU curl ready';
 
   // With Skia the neighbouring pages stay mounted behind the current one so they can be captured.
   const mounted = new Set([base]);
