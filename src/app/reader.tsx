@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
@@ -9,16 +9,16 @@ import { IconButton } from '@/components/Buttons';
 import { CrossFade } from '@/components/Motion';
 import { CollapsingBar } from '@/components/CollapsingBar';
 import { PageLayout, ReaderSettings } from '@/components/ReaderSettings';
-import { BookPage, PageTurnView, toDevanagari, usePageTurn } from '@/components/BookPage';
+import { BookPage, PageTurnView, usePageTurn } from '@/components/BookPage';
 import { PageScrollView, usePageScroll } from '@/components/PageScroll';
 import { useAppTheme } from '@/theme/ThemeProvider';
-import { Paper, PaperKey, ReaderFontKey, paperThemes, readerFonts, readerSettings } from '@/theme/tokens';
+import { Paper, PaperKey, ReaderFontKey, paperThemes, readerSettings } from '@/theme/tokens';
 import { useBookmarks } from '@/state/BookmarksProvider';
-import { PLACEHOLDER_NOTE } from '@/content/placeholders';
-import { PLACEHOLDER_MANIFEST } from '@/content/pageManifest';
+import { PageBlocks } from '@/components/PageBlocks';
+import { BOOK_MANIFEST } from '@/content/pageManifest';
 
 const BOOK_TITLE = 'संपूर्ण चातुर्मास';
-const PAGE_COUNT = PLACEHOLDER_MANIFEST.pages.length; // placeholder pages until the licensed text exists (M4)
+const PAGE_COUNT = BOOK_MANIFEST.pages.length; // placeholder pages until the licensed text exists (M4)
 
 /** Reader: the book as printed pages of Unicode Marathi text, one page at a time or scrolling. */
 export default function ReaderScreen() {
@@ -81,7 +81,7 @@ export default function ReaderScreen() {
   }, [showSettings]);
 
   // Bookmarks name the page by its stable id, never by its position.
-  const bookmarkId = PLACEHOLDER_MANIFEST.pages[page].id;
+  const bookmarkId = BOOK_MANIFEST.pages[page].id;
   const toggleSettings = () => setShowSettings((s) => !s);
   const bookmark = (
     <BookmarkButton
@@ -205,8 +205,6 @@ export default function ReaderScreen() {
 
 /** Widest the text column gets, so a tablet or landscape page keeps a comfortable line length. */
 const MEASURE = 560;
-/** The chapter heading is a little larger than the text and follows the reader's text size. */
-const HEADING_SCALE = 1.25;
 /**
  * A scrolling page clips to its own box, and Devanagari glyphs (ही, matras, conjunct ends) can reach past
  * the advance width at the end of a line, so the last letter was cut off. The scroll view is widened by
@@ -216,11 +214,7 @@ const INK_OVERHANG = 8;
 /** Height of the one-line footer under the page. */
 const STATUS_HEIGHT = 32;
 
-/**
- * One page, built from its manifest blocks: a small ornament and the chapter heading on the first page of
- * a chapter, then left-aligned serif Marathi text. The blocks are placeholders, so each page says so and names
- * itself; no book text exists yet.
- */
+/** One page of the book: its blocks from the generated manifest (see PageBlocks), scrolling inside the page if they do not fit. */
 function TextPage({
   index,
   paper,
@@ -236,11 +230,6 @@ function TextPage({
   fontKey: ReaderFontKey;
   contained: boolean;
 }) {
-  const { space, colors } = useAppTheme();
-  const lineHeight = useMemo(() => Math.round(fontSize * lineSpacing), [fontSize, lineSpacing]);
-  const pages = PLACEHOLDER_MANIFEST.pages;
-  const chapter = PLACEHOLDER_MANIFEST.chapters.find((c) => c.id === pages[index].chapterId);
-  const startsChapter = index === 0 || pages[index - 1].chapterId !== pages[index].chapterId;
   // A page held to one screen scrolls inside. Gesture handler's ScrollView lets a vertical drag
   // scroll the text while a horizontal one turns the page.
   const Body = contained ? GestureScrollView : View;
@@ -256,35 +245,7 @@ function TextPage({
       accessibilityLabel={`आधुनिक मजकूर, पान ${index + 1}`}
     >
       <View style={{ width: '100%', maxWidth: MEASURE, alignSelf: 'center' }}>
-        {startsChapter ? (
-          <>
-            <View style={[styles.ornament, { marginBottom: space.sm }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
-              <View style={[styles.ornamentDiamond, { borderColor: colors.accent, marginHorizontal: space.xs }]} />
-              <View style={[styles.ornamentLine, { backgroundColor: colors.accent }]} />
-            </View>
-            <AppText
-              variant="title"
-              accessibilityRole="header"
-              style={{ color: paper.text, textAlign: 'center', fontSize: Math.round(fontSize * HEADING_SCALE), lineHeight: Math.round(fontSize * HEADING_SCALE * 1.5), marginBottom: Math.round(lineHeight * 0.6) }}
-            >
-              {chapter?.title}
-            </AppText>
-          </>
-        ) : null}
-        {/* Devanagari: highQuality balances the lines and there is no hyphenation in Marathi. Left aligned, not justified: on a phone, Android's justification clipped the last letter of full lines (seen at size 18). */}
-        <AppText
-          variant="readerBody"
-          testID="page-text"
-          textBreakStrategy="highQuality"
-          android_hyphenationFrequency="none"
-          style={{ fontFamily: readerFonts[fontKey].family, fontSize, lineHeight, color: paper.text, textAlign: 'left' }}
-        >
-          {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
-        </AppText>
-        <AppText variant="caption" style={{ color: paper.muted, marginTop: Math.round(lineHeight * 0.6) }}>
-          {`${PLACEHOLDER_NOTE} · नमुना पान ${toDevanagari(index + 1)}`}
-        </AppText>
+        <PageBlocks manifest={BOOK_MANIFEST} index={index} paper={paper} fontSize={fontSize} lineSpacing={lineSpacing} fontKey={fontKey} />
       </View>
     </Body>
   );
@@ -295,7 +256,4 @@ const styles = StyleSheet.create({
   footerOverlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   status: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: STATUS_HEIGHT },
   slim: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  ornament: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  ornamentLine: { width: 40, height: 1 },
-  ornamentDiamond: { width: 8, height: 8, borderWidth: 1, transform: [{ rotate: '45deg' }] },
 });

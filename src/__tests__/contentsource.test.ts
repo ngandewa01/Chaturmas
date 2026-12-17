@@ -1,9 +1,10 @@
 import { BookSource, SourceChapter, flattenSource } from '@/content/bookSource';
 import { Issue, labelNumber, textProblems, validateForRelease, validateSource } from '@/content/validateSource';
-import { SourceInvalid, buildPageManifest, contentHash, resolvePageId } from '@/content/buildPages';
+import { SourceInvalid, buildPageManifest, contentHash } from '@/content/buildPages';
+import { migrateBookmarks, resolveBookmark } from '@/content/bookmarkMigration';
 import { BookFile, assembleSource } from '@/content/assemble';
 import { compareRevisions } from '@/content/revisions';
-import { PLACEHOLDER_MANIFEST, validateManifest } from '@/content/pageManifest';
+import { BOOK_MANIFEST, validateManifest } from '@/content/pageManifest';
 import { TEST_SOURCE } from '@/content/testSource';
 
 // ARTIFICIAL TEST DATA. "चाचणी" means "test". None of this is from the book.
@@ -87,9 +88,10 @@ describe('a sound source', () => {
   });
 
   it('the reader placeholder pages are generated from the test source', () => {
-    expect(PLACEHOLDER_MANIFEST.pages.map((p) => p.id)).toEqual(['main.p001', 'main.p002', 'main.p003']);
+    expect(BOOK_MANIFEST.pages.map((p) => p.id)).toEqual(['main.p001', 'main.p002', 'main.p003', 'main.p004', 'main.p005']);
+    expect(BOOK_MANIFEST.isTestContent).toBe(true);
     expect(TEST_SOURCE.isTestContent).toBe(true);
-    expect(PLACEHOLDER_MANIFEST.sourceHash).toBe(contentHash(TEST_SOURCE));
+    expect(BOOK_MANIFEST.sourceHash).toBe(contentHash(TEST_SOURCE));
   });
 });
 
@@ -211,14 +213,14 @@ describe('stable page ids and revisions', () => {
     s.chapters[0].sections[0].pageStart!.expectedBlocks = 3;
     const after = buildPageManifest(s);
     expect(after.pages.map((p) => p.id)).toEqual(['tst.p1', 'tst.p2', 'tst.p2a', 'tst.p3']);
-    for (const p of before.pages) expect(resolvePageId(after, p.id)).toBe(p.id);
+    for (const p of before.pages) expect(resolveBookmark(after, p.id)).toEqual({ status: 'kept', pageId: p.id });
   });
   it('moves an old bookmark to the page that replaced it, and knows when it cannot', () => {
     const s = make();
     s.chapters[1].pageStart = { id: 'tst.p3b', label: '३', expectedBlocks: 2, replaces: ['tst.p3'] };
     const m = buildPageManifest(s);
-    expect(resolvePageId(m, 'tst.p3')).toBe('tst.p3b');
-    expect(resolvePageId(m, 'tst.gone')).toBeNull();
+    expect(resolveBookmark(m, 'tst.p3')).toEqual({ status: 'moved', pageId: 'tst.p3b', from: 'tst.p3' });
+    expect(resolveBookmark(m, 'tst.gone')).toEqual({ status: 'removed', from: 'tst.gone' });
   });
   it('shows what a revision changed, and which bookmarks it would orphan', () => {
     const prev = make();
@@ -259,5 +261,57 @@ describe('source files', () => {
     expect(assembleSource(b3, files()).issues.map((i) => i.code)).toContain('duplicate-id');
     const dup = [...files(), files()[0]];
     expect(assembleSource(book(), dup).issues.map((i) => i.code)).toContain('duplicate-id');
+  });
+});
+
+describe('bookmark migration across revisions', () => {
+  // Old book: pages a1..a4. Each case builds a new revision and asks where the old ids land.
+  const oldIds = ['bk.a1', 'bk.a2', 'bk.a3', 'bk.a4'];
+  const source = (starts: { id: string; replaces?: string[] }[]): BookSource => ({
+    ...make(),
+    bookId: 'bk',
+    chapters: [
+      {
+        id: 'bk.c1',
+        title: 'चाचणी',
+        pageStart: { id: starts[0].id, replaces: starts[0].replaces },
+        blocks: starts.slice(1).map((s, i) => ({ id: `bk.b${i}`, kind: 'paragraph' as const, text: `चाचणी परिच्छेद ${i}`, pageStart: { id: s.id, replaces: s.replaces } })),
+        sections: [],
+      },
+    ],
+  });
+  const build = (starts: { id: string; replaces?: string[] }[]) => buildPageManifest(source(starts));
+
+  it('page id unchanged: kept', () => {
+    const m = build(oldIds.map((id) => ({ id })));
+    expect(oldIds.map((id) => resolveBookmark(m, id).status)).toEqual(['kept', 'kept', 'kept', 'kept']);
+  });
+  it('page id renamed: moved to the new id', () => {
+    const m = build([{ id: 'bk.a1' }, { id: 'bk.n2', replaces: ['bk.a2'] }, { id: 'bk.a3' }, { id: 'bk.a4' }]);
+    expect(resolveBookmark(m, 'bk.a2')).toEqual({ status: 'moved', pageId: 'bk.n2', from: 'bk.a2' });
+  });
+  it('one old page split into several: ambiguous, never moved by guess', () => {
+    const m = build([{ id: 'bk.a1' }, { id: 'bk.a2x', replaces: ['bk.a2'] }, { id: 'bk.a2y', replaces: ['bk.a2'] }, { id: 'bk.a3' }, { id: 'bk.a4' }]);
+    expect(resolveBookmark(m, 'bk.a2')).toEqual({ status: 'ambiguous', candidates: ['bk.a2x', 'bk.a2y'], from: 'bk.a2' });
+  });
+  it('a split that keeps the old id on one part: the bookmark stays where it was', () => {
+    const m = build([{ id: 'bk.a1' }, { id: 'bk.a2' }, { id: 'bk.a2b' }, { id: 'bk.a3' }, { id: 'bk.a4' }]);
+    expect(resolveBookmark(m, 'bk.a2')).toEqual({ status: 'kept', pageId: 'bk.a2' });
+  });
+  it('several old pages merged into one: each moves to it', () => {
+    const m = build([{ id: 'bk.a1' }, { id: 'bk.m', replaces: ['bk.a2', 'bk.a3'] }, { id: 'bk.a4' }]);
+    expect(resolveBookmark(m, 'bk.a2')).toMatchObject({ status: 'moved', pageId: 'bk.m' });
+    expect(resolveBookmark(m, 'bk.a3')).toMatchObject({ status: 'moved', pageId: 'bk.m' });
+  });
+  it('page removed entirely: removed', () => {
+    const m = build([{ id: 'bk.a1' }, { id: 'bk.a3' }, { id: 'bk.a4' }]);
+    expect(resolveBookmark(m, 'bk.a2')).toEqual({ status: 'removed', from: 'bk.a2' });
+  });
+  it('migrates a whole list: keeps the order, merges duplicates, sets ambiguous and removed aside', () => {
+    const m = build([{ id: 'bk.a1' }, { id: 'bk.m', replaces: ['bk.a2', 'bk.a3'] }, { id: 'bk.s1', replaces: ['bk.a4'] }, { id: 'bk.s2', replaces: ['bk.a4'] }]);
+    const out = migrateBookmarks(m, ['bk.a3', 'bk.a1', 'bk.a2', 'bk.a4', 'bk.zz']);
+    expect(out.ids).toEqual(['bk.m', 'bk.a1']); // a3 and a2 both land on bk.m, once
+    expect(out.needsChoice.map((r) => r.from)).toEqual(['bk.a4']);
+    expect(out.removed.map((r) => r.from)).toEqual(['bk.zz']);
   });
 });

@@ -14,15 +14,22 @@ The physical book is the authority for every word, title and page boundary.
                                                         BookSource          src/content/bookSource.ts
                                                             │ buildPageManifest  (pure, deterministic)
                                                             ▼
-                                                        BookManifest        src/content/pageManifest.ts  (generated)
-                                                            │ page ids, chapters, blocks
-                                                            ▼
-                    reader: fixed pages · bookmarks (page id) · Aa settings · page curl   (UI unchanged)
+                                                        BookManifest        src/content/pageManifest.ts  (generated: BOOK_MANIFEST)
+                                                            │ page count · page ids · blocks · chapters
+                                  ┌─────────────────────────┴──────────────────────────┐
+                                  ▼                                                      ▼
+              READER RENDERING  src/components/PageBlocks.tsx              NAVIGATION + BOOKMARK STATE
+              one view per block, in order                                 page index ↔ page id (manifest.pages[i].id)
+              (heading · paragraph · list · verse · note · placeholder)    scrubber / prev / next use pages.length
+                                                                           bookmarks store the page id
+                                                                                   │ on a new revision
+                                                                                   ▼
+                                                                          bookmarkMigration.ts (kept · moved · ambiguous · removed)
 ```
 
 Source text and generated pages are separate: the manifest is never edited by hand and is rebuilt from the source.
-Today the reader's three placeholder pages are generated from `TEST_SOURCE` this way, which exercises the whole
-chain with no real content.
+Today the reader's five pages are generated from `TEST_SOURCE` this way (M2.24): the reader draws the generated
+blocks, so the whole chain runs with no real content.
 
 ## Content schema (`bookSource.ts`, schemaVersion 1)
 
@@ -67,7 +74,7 @@ manifest, byte for byte). It takes no text size, text face, screen size or orien
 | Text size, line spacing or text face changes | Pages, page ids and block order do not change. The text reflows **inside** its page; if it no longer fits, the page body scrolls (`OVERFLOW_POLICY = scroll-inside-page`). Nothing is clipped, moved to another page or split. |
 | Chapter boundary | A chapter's heading is its first block; the page that holds it is the chapter's first page. A page belongs to the chapter of its first block. A chapter may start mid-page only if the book does (then the page's `chapterId` is the earlier chapter's). |
 | Bookmark | Stores the page id (`tst.p2`), never the index or the revision. |
-| Page ids across revisions | Authored once, never reused or renumbered. If a later revision splits, merges or renames a page, the new page lists the old ids in `replaces`; `resolvePageId` moves an old bookmark to it, and `compareRevisions` lists pages that would be orphaned. |
+| Page ids across revisions | Authored once, never reused or renumbered. A changed page lists the old ids it replaces; see **Bookmark migration** below. |
 | No duplicate or missing text | Every block is on exactly one page (checked on the source and on the generated manifest). `expectedBlocks`, counted from the physical page, catches an omitted or extra block. |
 
 Not built, and not needed for fixed pagination: a reflowing mode that re-splits pages by text size. If it is ever
@@ -81,10 +88,12 @@ the authored id.
 | `src/content/bookSource.ts` | Source types, `flattenSource`, heading ids |
 | `src/content/validateSource.ts` | `validateSource`, `validateForRelease`, `textProblems` |
 | `src/content/assemble.ts` | `BookFile` and chapter files joined with reference checks |
-| `src/content/buildPages.ts` | `buildPageManifest`, `contentHash`, `resolvePageId` |
+| `src/content/buildPages.ts` | `buildPageManifest`, `contentHash` |
 | `src/content/revisions.ts` | `compareRevisions` |
 | `src/content/pageManifest.ts` | The generated shape the reader consumes, `validateManifest` |
-| `src/content/testSource.ts` | Artificial test source behind the reader's placeholder pages |
+| `src/content/bookmarkMigration.ts` | `resolveBookmark`, `migrateBookmarks`: where an old bookmark lands |
+| `src/content/testSource.ts` | Artificial test source: the book the reader shows until real content exists |
+| `src/components/PageBlocks.tsx` | Draws one generated page, block by block |
 
 See `docs/content-ingestion-workflow.md` and `docs/content-validation.md`.
 
@@ -97,3 +106,27 @@ See `docs/content-ingestion-workflow.md` and `docs/content-validation.md`.
 5. Whether the book has footnotes, marginal notes, illustrations or tables that need block kinds not yet in the schema.
 6. Orthography questions: spelling conventions, Sanskrit passages, danda characters and numerals (Devanagari or Latin).
 7. Who verifies pages against the book, and how many people.
+
+## Bookmark migration across revisions
+
+A bookmark stores a page id. When a new revision changes the pages, `resolveBookmark(manifest, oldId)` decides where it
+goes. The rule is deterministic, and a bookmark is **never moved to a page the book does not clearly say it became**.
+
+| Case in the new revision | How it is written | Result |
+|---|---|---|
+| Page id unchanged | the id is still a page | `kept` |
+| Page renamed | the new page has `replaces: [old]` | `moved` to it |
+| Old page split, the old id kept on one part | the old id is still a page | `kept` (stays where it was) |
+| Old page split, old id gone | two or more new pages list the old id in `replaces` | `ambiguous`: `candidates` are returned, nothing is chosen. The app must ask the reader or drop the bookmark |
+| Several old pages merged | one new page lists all of them in `replaces` | each `moved` to that page |
+| Page removed entirely | no page has the id or replaces it | `removed` |
+
+`migrateBookmarks` applies this to a list: kept and moved ids come back in the original order without duplicates, and
+the ambiguous and removed ones are set aside to show the user. Bookmarks are in memory only today (persistence arrives
+later), so this is not yet wired to a stored list; it is tested and ready for when they are saved.
+
+## Reader integration (M2.24)
+
+The reader reads **only the generated manifest** (`BOOK_MANIFEST`): its page count, the page ids it bookmarks, the
+chapter headings and the blocks of each page come from there. Nothing in the reader names a chapter, a page or a
+sentence. Test content is labelled on every page ("नमुना पान N") while `isTestContent` is set.

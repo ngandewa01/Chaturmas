@@ -1,20 +1,19 @@
-import { BookManifest, PLACEHOLDER_MANIFEST, detectOverflow, pageIndexOf, validateManifest } from '@/content/pageManifest';
+import { BookManifest, BOOK_MANIFEST, detectOverflow, pageIndexOf, validateManifest } from '@/content/pageManifest';
 
-const clone = (): BookManifest => JSON.parse(JSON.stringify(PLACEHOLDER_MANIFEST));
+const clone = (): BookManifest => JSON.parse(JSON.stringify(BOOK_MANIFEST));
 
 describe('page manifest', () => {
   it('the placeholder manifest is sound, with stable ids in explicit order', () => {
-    expect(validateManifest(PLACEHOLDER_MANIFEST)).toEqual([]);
-    expect(PLACEHOLDER_MANIFEST.pages.map((p) => p.id)).toEqual(['main.p001', 'main.p002', 'main.p003']);
-    expect(pageIndexOf(PLACEHOLDER_MANIFEST, 'main.p002')).toBe(1);
-    expect(pageIndexOf(PLACEHOLDER_MANIFEST, 'nope')).toBe(-1);
+    expect(validateManifest(BOOK_MANIFEST)).toEqual([]);
+    expect(BOOK_MANIFEST.pages.map((p) => p.id)).toEqual(['main.p001', 'main.p002', 'main.p003', 'main.p004', 'main.p005']);
+    expect(pageIndexOf(BOOK_MANIFEST, 'main.p002')).toBe(1);
+    expect(pageIndexOf(BOOK_MANIFEST, 'nope')).toBe(-1);
   });
 
   it('detects omitted content', () => {
     const m = clone();
-    m.pages[2].blocks = [];
     m.pages.pop();
-    expect(validateManifest(m).join(' ')).toMatch(/main\.b003 is missing from every page/);
+    expect(validateManifest(m).join(' ')).toMatch(/main\.b008 is missing from every page/);
   });
 
   it('detects duplicated content', () => {

@@ -23,6 +23,8 @@ export interface PageBlock {
   /** For a verse or a list: its lines or items, as the book has them. */
   lines?: string[];
   ordered?: boolean;
+  /** For a heading: 1 a chapter, 2 a section, 3 a sub-section, and so on. */
+  level?: number;
 }
 
 export interface Chapter {
@@ -46,8 +48,10 @@ export interface BookManifest {
   blocks: Record<string, PageBlock>;
   /** Every block of the authored text, in order. Pages must cover it exactly once. */
   source: string[];
-  /** Old page id -> the page that replaced it, so bookmarks made on an earlier revision still land. */
-  aliases?: Record<string, string>;
+  /** Old page id -> the current pages that replace it (one: renamed or merged; several: split). See bookmarkMigration.ts. */
+  replacedBy?: Record<string, string[]>;
+  /** True when generated from a test source: the reader labels every page as test content. */
+  isTestContent?: boolean;
   /** The source revision and content fingerprint this was generated from. */
   revision?: number;
   sourceHash?: string;
@@ -108,5 +112,5 @@ export function validateManifest(m: BookManifest): string[] {
 
 export const pageIndexOf = (m: BookManifest, pageId: string) => m.pages.findIndex((p) => p.id === pageId);
 
-/** Placeholder pages for the single book until the licensed text exists. Generated from the test source. No book text. */
-export const PLACEHOLDER_MANIFEST: BookManifest = buildPageManifest(TEST_SOURCE);
+/** The pages the reader shows: generated from the book source. Until the licensed text exists that is the artificial test source. No book text. */
+export const BOOK_MANIFEST: BookManifest = buildPageManifest(TEST_SOURCE);

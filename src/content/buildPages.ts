@@ -40,12 +40,12 @@ export function buildPageManifest(source: BookSource): BookManifest {
 
   const blocks: Record<string, PageBlock> = {};
   const pages: ManifestPage[] = [];
-  const aliases: Record<string, string> = {};
+  const replacedBy: Record<string, string[]> = {};
   for (const b of flat) {
     blocks[b.id] = toPageBlock(b);
     if (b.pageStart) {
       pages.push({ id: b.pageStart.id, chapterId: b.chapterId, blocks: [] });
-      for (const old of b.pageStart.replaces ?? []) aliases[old] = b.pageStart.id;
+      for (const old of b.pageStart.replaces ?? []) (replacedBy[old] ??= []).push(b.pageStart.id);
     }
     pages[pages.length - 1].blocks.push(b.id);
   }
@@ -55,7 +55,8 @@ export function buildPageManifest(source: BookSource): BookManifest {
     pages,
     blocks,
     source: flat.map((b) => b.id),
-    aliases,
+    replacedBy,
+    isTestContent: source.isTestContent,
     revision: source.revision.number,
     sourceHash: contentHash(source),
   };
@@ -63,13 +64,8 @@ export function buildPageManifest(source: BookSource): BookManifest {
 
 function toPageBlock(b: FlatBlock): PageBlock {
   if (b.kind === 'placeholder') return { id: b.id, kind: 'placeholder' };
+  if (b.kind === 'heading') return { id: b.id, kind: 'heading', text: b.text, level: b.level };
   if (b.kind === 'list') return { id: b.id, kind: 'list', lines: b.lines, ordered: b.ordered };
   if (b.kind === 'verse') return { id: b.id, kind: 'verse', lines: b.lines };
   return { id: b.id, kind: b.kind, text: b.text };
-}
-
-/** Where a bookmark made on an older revision lands now: the page's own id, or the page that replaced it, else null. */
-export function resolvePageId(manifest: BookManifest, id: string): string | null {
-  if (manifest.pages.some((p) => p.id === id)) return id;
-  return manifest.aliases?.[id] ?? null;
 }

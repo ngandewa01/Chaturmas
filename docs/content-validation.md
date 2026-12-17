@@ -48,3 +48,16 @@ with errors (`SourceInvalid`), and the tests re-run `validateManifest` on what i
 A word read wrongly from the book, a paragraph that is complete but belongs elsewhere, or a page that is consistent but
 not the book's page. That is what the page-by-page review against the physical book and the recorded block counts are
 for. Nothing here proves the text is right.
+
+## Reading the generated pages: what is tested (M2.24)
+
+| Test | Proves |
+|---|---|
+| `pageblocks.test.tsx` "draws every block of every page" | for each page the drawn block ids equal the page's blocks in order, and across all pages equal `manifest.source`: none omitted, none repeated |
+| same file, headings, list, verse, note, placeholder | each block kind is drawn as specified; the editorial note is muted and labelled; headings scale with the text size |
+| same file, "never silently omits" | a block of an unknown kind is shown as a marker and still counted |
+| same file, "reflows inside the page" | with a different size, spacing and face the page holds the same blocks in the same order |
+| `reader.test.tsx` "uses the generated pages" | page count, chapter headings, scrubber span and bookmark ids come from the manifest; a size or face change keeps the page and its bookmark |
+| `contentsource.test.ts` "bookmark migration" | kept, renamed, split (ambiguous), split with the id kept, merged and removed cases, and a whole list |
+
+`validateSource` also stops a source that would produce an empty page or a wrong block count from ever becoming pages.

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import ReaderScreen from '@/app/reader';
 import { BookmarksProvider, useBookmarks } from '@/state/BookmarksProvider';
 import { tapZone } from '@/components/BookPage';
-import { PLACEHOLDER_MANIFEST } from '@/content/pageManifest';
+import { BOOK_MANIFEST } from '@/content/pageManifest';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
 jest.mock('@expo/vector-icons', () => {
@@ -66,7 +66,7 @@ describe('the reader is the modern text reader only', () => {
     jest.useFakeTimers();
     const q = await openWithMenu();
     expect(q.getAllByText('संपूर्ण चातुर्मास').length).toBeGreaterThan(0);
-    expect(q.getByText(`पान 1 / ${PLACEHOLDER_MANIFEST.pages.length}`)).toBeTruthy();
+    expect(q.getByText(`पान 1 / ${BOOK_MANIFEST.pages.length}`)).toBeTruthy();
     expect(q.getByLabelText('आधुनिक मजकूर, पान 1')).toBeTruthy();
     expect(q.getByTestId('prev-page')).toBeTruthy();
     expect(q.getByTestId('next-page')).toBeTruthy();
@@ -80,12 +80,12 @@ describe('the reader is the modern text reader only', () => {
     await act(async () => {
       jest.runAllTimers();
     });
-    expect(q.getByText(`पान 2 / ${PLACEHOLDER_MANIFEST.pages.length}`)).toBeTruthy();
+    expect(q.getByText(`पान 2 / ${BOOK_MANIFEST.pages.length}`)).toBeTruthy();
     for (let i = 0; i < 5; i++) await fireEvent.press(q.getByTestId('next-page'));
     await act(async () => {
       jest.runAllTimers();
     });
-    const last = PLACEHOLDER_MANIFEST.pages.length;
+    const last = BOOK_MANIFEST.pages.length;
     expect(q.getByText(`पान ${last} / ${last}`)).toBeTruthy();
     jest.useRealTimers();
   });
@@ -106,7 +106,7 @@ describe('the reader is the modern text reader only', () => {
     jest.useFakeTimers();
     const q = await openWithMenu();
     await fireEvent.press(q.getAllByLabelText('पान 1 जोडा')[0]);
-    expect(saved?.bookmarks.map((b) => b.id)).toEqual([PLACEHOLDER_MANIFEST.pages[0].id]);
+    expect(saved?.bookmarks.map((b) => b.id)).toEqual([BOOK_MANIFEST.pages[0].id]);
     expect(saved?.bookmarks[0].route).toBe('/reader');
     await fireEvent.press(q.getAllByLabelText('पान 1 काढा')[0]); // and it comes off again
     expect(saved?.bookmarks).toEqual([]);
@@ -138,7 +138,7 @@ describe('text layout and settings', () => {
   it('puts the chapter heading on the first page of the chapter only, and marks each page as a sample', async () => {
     jest.useFakeTimers();
     const q = await openWithMenu();
-    const chapter = PLACEHOLDER_MANIFEST.chapters[0].title;
+    const chapter = BOOK_MANIFEST.chapters[0].title;
     expect(q.getAllByText(chapter)).toHaveLength(1); // pages 2 and 3 continue the chapter
     expect(q.getAllByText(/नमुना पान/).length).toBeGreaterThan(0);
     jest.useRealTimers();
@@ -176,8 +176,8 @@ describe('Kindle-style reading: the page first, the menu on a tap', () => {
     expect(q.queryByTestId('reader-settings')).toBeNull();
     expect(q.queryByTestId('prev-page')).toBeNull();
     expect(q.queryByTestId('next-page')).toBeNull();
-    expect(q.getByText(`पान 1 / ${PLACEHOLDER_MANIFEST.pages.length}`)).toBeTruthy();
-    expect(q.getByText('33%')).toBeTruthy();
+    expect(q.getByText(`पान 1 / ${BOOK_MANIFEST.pages.length}`)).toBeTruthy();
+    expect(q.getByText('20%')).toBeTruthy();
     jest.useRealTimers();
   });
 
@@ -212,7 +212,7 @@ describe('page scrubber in the menu', () => {
   it('shows the page under the thumb while dragging and goes there when it lifts', async () => {
     jest.useFakeTimers();
     const q = await openWithMenu();
-    const last = PLACEHOLDER_MANIFEST.pages.length;
+    const last = BOOK_MANIFEST.pages.length;
     const bar = await drag(q, 300); // the far end
     expect(q.getByTestId('scrubber-label').props.children).toContain(`पान ${last} / ${last}`);
     await fireEvent(bar, 'responderRelease', { nativeEvent: { locationX: 300 } });
@@ -243,6 +243,64 @@ describe('the settings sheet and the bars', () => {
     expect(q.queryByTestId('page-scrubber')).toBeNull(); // the page above is fully visible
     await fireEvent.press(q.getByTestId('reader-settings-close'));
     expect(q.getByTestId('page-scrubber')).toBeTruthy();
+    jest.useRealTimers();
+  });
+});
+
+describe('the reader uses the generated pages', () => {
+  const next = async (q: Awaited<ReturnType<typeof openWithMenu>>) => {
+    await fireEvent.press(q.getByTestId('next-page'));
+    await act(async () => {
+      jest.runAllTimers();
+    });
+  };
+
+  it('takes its page count, chapter headings and content from the generated manifest', async () => {
+    jest.useFakeTimers();
+    const q = await openWithMenu();
+    const m = BOOK_MANIFEST;
+    expect(m.pages).toHaveLength(5);
+    for (let i = 0; i < m.pages.length; i++) {
+      expect(q.getByText(`पान ${i + 1} / ${m.pages.length}`)).toBeTruthy();
+      expect(q.getAllByLabelText(`आधुनिक मजकूर, पान ${i + 1}`).length).toBeGreaterThan(0);
+      for (const id of m.pages[i].blocks) {
+        const block = m.blocks[id];
+        if (block.kind === 'heading') expect(q.getAllByText(block.text!).length).toBeGreaterThan(0); // the chapter heading is on its own page
+      }
+      if (i < m.pages.length - 1) await next(q);
+    }
+    jest.useRealTimers();
+  });
+
+  it('bookmarks the generated page id, and a text size or face change leaves it, and the page, alone', async () => {
+    jest.useFakeTimers();
+    const q = await openWithMenu();
+    for (let i = 0; i < 3; i++) await next(q); // page 4: the start of chapter 2
+    expect(q.getByText('चाचणी प्रकरण २ (नमुना)')).toBeTruthy();
+    await fireEvent.press(q.getAllByLabelText('पान 4 जोडा')[0]);
+    expect(saved?.bookmarks.map((b) => b.id)).toEqual(['main.p004']);
+    await fireEvent.press(q.getByTestId('reader-settings'));
+    await fireEvent.press(q.getByTestId('font-larger'));
+    await fireEvent.press(q.getByTestId('font-sans'));
+    await fireEvent.press(q.getByTestId('reader-settings-close'));
+    expect(q.getByText('पान 4 / 5')).toBeTruthy(); // same page, same position
+    expect(q.getByText('चाचणी प्रकरण २ (नमुना)')).toBeTruthy();
+    expect(q.getAllByLabelText('पान 4 काढा').length).toBeGreaterThan(0); // still bookmarked under the same id
+    expect(saved?.bookmarks.map((b) => b.id)).toEqual(['main.p004']);
+    jest.useRealTimers();
+  });
+
+  it('the scrubber spans the generated pages', async () => {
+    jest.useFakeTimers();
+    const q = await openWithMenu();
+    const bar = q.getByTestId('page-scrubber');
+    expect(bar.props.accessibilityValue).toMatchObject({ min: 1, max: 5 });
+    await fireEvent(bar, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 48 } } });
+    await fireEvent(bar, 'responderGrant', { nativeEvent: { locationX: 200 } }); // the middle: page 3 of 5
+    expect(q.getByTestId('scrubber-label').props.children).toContain('पान 3 / 5');
+    await fireEvent(bar, 'responderRelease', { nativeEvent: { locationX: 200 } });
+    expect(q.getAllByLabelText('आधुनिक मजकूर, पान 3').length).toBeGreaterThan(0);
+    expect(q.getByText('चाचणी उपविभाग')).toBeTruthy();
     jest.useRealTimers();
   });
 });

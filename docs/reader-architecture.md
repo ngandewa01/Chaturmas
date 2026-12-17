@@ -123,3 +123,28 @@ as you change a setting. The sheet is not modal to screen readers, because the p
 face is part of the texture key, so the curl never shows the old face. Not built: a brightness slider (screen
 brightness needs a new dependency, `expo-brightness`, and the phone's own brightness control already works) and a
 "More" tab (nothing to put in it). Not seen on a phone yet.
+
+## Rendering generated pages (M2.24)
+
+`TextPage` (reader.tsx) is now a thin wrapper: it puts `PageBlocks` (components/PageBlocks.tsx) inside the page's
+scroll view (book layout) or plain view (scroll layout). `PageBlocks` takes the generated `BOOK_MANIFEST`, a page index
+and the reader's size, spacing and face, and draws the page's blocks in order:
+
+| Block | Drawing |
+|---|---|
+| heading, level 1 (chapter) | ornament above, centred serif title at 1.25x the text size |
+| heading, level 2 / 3+ (section, sub-section) | left-aligned serif title at 1.12x / 1x |
+| paragraph | body text, left aligned, whole |
+| list | one row per item; Devanagari numerals for an ordered list, a bullet otherwise |
+| verse | each line on its own line, set in from a thin gold rule |
+| note (editorial) | boxed, muted colour, headed "संपादकीय टीप": never mistaken for book text |
+| placeholder (test only) | the standard "sample text" sentence |
+| any other kind | a visible "[असमर्थित घटक: kind]" marker: a block is never dropped silently |
+
+Every page of a test source ends with the "test content · नमुना पान N" label. Text size, line spacing and text face
+change only how blocks are drawn: the page ids, the blocks on a page and their order do not change, and a page that no
+longer fits scrolls inside itself as before. Page navigation, the scrubber and bookmarks use the manifest's page index
+and page id.
+
+Pipeline: book source → `validateSource` → `buildPageManifest` → `BOOK_MANIFEST` → `PageBlocks` → navigation and
+bookmark state (page id). Unchanged: the page turn, fixed pagination, the settings sheet.
