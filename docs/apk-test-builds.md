@@ -150,10 +150,51 @@ build; they are candidates for a later milestone, and feedback on which matter m
 
 | Reference app | This test build |
 |---|---|
-| Page curls from the corner and the back of the page shows through, text mirrored | Page turns like a leaf hinged at the spine; the back is never shown |
+| Page curls from the corner and the back of the page shows through, text mirrored | Since 0.2.10 the page curls on the GPU (cone from a corner, cylinder from the middle) with the mirrored back showing; see section F. Not yet verified against the reference on a device |
 | Aa opens a bottom sheet with a grab handle and tabs: Font, Layout, Themes, More | Aa opens a sheet at the top with all options in one list |
 | Font choices, a font-size slider, margins, alignment, a brightness slider | Text size and line spacing buttons, three paper colours, layout switch |
 | "Continuous Scrolling" is a switch in Layout; page turn is off while it is on | Layout choice is a पुस्तक / स्क्रोल control |
 | Toolbar has contents, search and bookmark; a scrubber and page number sit at the bottom | Back, Aa and bookmark; arrows and a progress bar at the bottom |
 
 Tell us which of these you would want first.
+
+### F. 0.2.17: reader fixes from the M2.17 audit
+
+What changed in 0.2.17 (no geometry or feature change): captured page textures are now released instead of left to
+the garbage collector, and the original-page zoom level is part of the texture key, so a zoom change refreshes the
+page used by the curl. Please report the phone model, Android version and build version with each result.
+Do not record a result as "works" for anything you did not try.
+
+**A. Texture lifecycle** (look for stale or wrong page images, flicker, or a page that shows another page's content)
+
+- [ ] Turn forward through all three pages with drags, then back to the first, three times round
+- [ ] Do the same with the arrow buttons only, including tapping an arrow several times quickly
+- [ ] Switch **मूळ पाने** and **आधुनिक मजकूर** several times, then turn pages: each page shows its own mode's content
+- [ ] In **मूळ पाने**, change zoom (1x, 1.5x, 2x, 3x), then use the arrows: the curling page matches the zoom you see, not an earlier one
+- [ ] Change text size and line spacing in the Aa sheet, then turn a page: the curl shows the new size
+- [ ] After many turns (about 30), the app is still smooth, and the label still reads "GPU curl" during a turn
+
+**B. GPU curl** (appearance only; the geometry is unchanged)
+
+- [ ] The label top-left reads "GPU curl" during a turn and "GPU curl ready" at rest (a label that says "layered curl" or "capture failed" means the fallback is active: note the exact words)
+- [ ] Lift a **bottom** corner: a cone, with the flap narrowing to a point on the bottom edge
+- [ ] Lift a **top** corner: the mirror image
+- [ ] Pick the page from the **middle**: a ribbon of nearly constant width
+- [ ] Start at the middle and move your finger up or down: the shape changes smoothly, with no jump
+- [ ] The page edges at the right and bottom stay still while the curl passes over them
+
+**C. Reduce Motion** (Settings, Accessibility, Remove animations)
+
+- [ ] Arrow taps switch the page at once, with no curl
+- [ ] Dragging a page still follows your finger and curls (this is the intended behaviour)
+
+**D. General regression**
+
+- [ ] Vertical scrolling (**स्क्रोल** layout): smooth, the toolbar still collapses and returns
+- [ ] Aa sheet: opens, closes (including the back button), every control works
+- [ ] Page scrubber and arrows: progress matches the page; arrows grey out on the first and last page
+- [ ] Bookmark a page, turn away, come back: it is still marked; remove it; the mark goes
+- [ ] First page: dragging right does nothing. Last page: dragging left does nothing
+
+**Not covered by this build:** there is no real book text, so a page taller than the screen cannot be tested; a
+captured page does not refresh after scrolling inside it (recorded as risk R1 in `docs/M2.17-reader-audit.md`).
