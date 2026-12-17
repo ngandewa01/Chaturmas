@@ -316,3 +316,18 @@ describe('the reader uses the generated pages', () => {
     jest.useRealTimers();
   });
 });
+
+describe('in-page scrolling tells the page turn (texture refresh, M2.29)', () => {
+  it('a scrollable page reports scroll begin and end without error', async () => {
+    jest.useFakeTimers();
+    const q = await open();
+    const page = q.getAllByLabelText('आधुनिक मजकूर, पान 1')[0];
+    for (const event of ['scrollBeginDrag', 'scrollEndDrag', 'momentumScrollBegin', 'momentumScrollEnd']) {
+      await fireEvent(page, event, { nativeEvent: { contentOffset: { x: 0, y: 40 } } });
+    }
+    expect(typeof page.props.onScrollEndDrag).toBe('function');
+    expect(typeof page.props.onMomentumScrollEnd).toBe('function');
+    jest.useRealTimers();
+  });
+});
+

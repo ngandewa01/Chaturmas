@@ -15,6 +15,8 @@ selector, page zoom and scanned-page rendering were removed in M2.20. There are 
   (`BookPage`, `PageCurl`), with the layered React Native curl as fallback. Texture keys are
   `paper:fontSize:lineSpacing`, so a settings change refreshes the textures. Textures are disposed when replaced,
   abandoned or unmounted.
+- In-page scrolling (M2.29): a page that scrolls inside itself reports scroll begin and end to `PageTurnView`; its texture is
+  invalid from the begin and is recaptured alone about 120 ms after the scroll settles. See `docs/M2.29-scroll-texture-fix.md`.
 - Shared code kept on purpose: the curl, textures and gesture code were never specific to scans.
 - Tests: `src/__tests__/reader.test.tsx` renders the screen and asserts there is one mode (no selector, no zoom,
   no मूळ पाने), navigation, boundaries, settings and bookmark ids.

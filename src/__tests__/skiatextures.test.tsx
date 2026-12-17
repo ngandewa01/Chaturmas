@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
-import { PageTurnView, usePageTurn } from '@/components/BookPage';
+import { PageTurnView, usePageScrollEvents, usePageTurn, type PageScrollEvents } from '@/components/BookPage';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
 // A stand-in for Skia: every mockCaptured image is a counted, disposable object.
@@ -22,12 +22,22 @@ jest.mock('@/components/skiaLoader', () => ({
   }),
 }));
 
+// A page that scrolls inside itself reports its scroll events, as TextPage does; tests drive them through `scrollOf`.
+const scrollOf: Record<number, PageScrollEvents> = {};
+function ScrollingPage({ index }: { index: number }) {
+  const events = usePageScrollEvents();
+  useEffect(() => {
+    scrollOf[index] = events;
+  }, [index, events]);
+  return <Text>{`page ${index}`}</Text>;
+}
+
 function Harness({ renderKey = 'a' }: { renderKey?: string }) {
   const turn = usePageTurn(3);
   return (
     <>
       <Text testID="next" onPress={turn.next}>next</Text>
-      <PageTurnView turn={turn} paper="#fff" renderKey={renderKey} renderPage={(i) => <Text>{`page ${i}`}</Text>} />
+      <PageTurnView turn={turn} paper="#fff" renderKey={renderKey} renderPage={(i) => <ScrollingPage index={i} />} />
     </>
   );
 }
@@ -119,5 +129,127 @@ describe('page texture lifecycle', () => {
     await rest();
     expect(mockCaptured).toHaveLength(0);
     expect(q.getByText('page 0')).toBeTruthy(); // the page still shows; the layered curl is the fallback
+  });
+
+  describe('a page scrolled inside itself (R1)', () => {
+    const settle = () =>
+      act(async () => {
+        jest.advanceTimersByTime(150); // longer than SCROLL_SETTLE_MS
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    const live = () => mockCaptured.filter((i) => !i.disposed).length;
+
+    it('captures a scrolled page again once it settles, replacing and disposing only that page\'s texture', async () => {
+      await render(wrap('a'));
+      await rest();
+      expect(mockCaptured).toHaveLength(2); // pages 0 and 1
+      await act(async () => {
+        scrollOf[0].begin(0);
+        scrollOf[0].end(0);
+      });
+      await settle();
+      expect(mockCaptured).toHaveLength(3); // only page 0 was captured again, not its neighbour
+      expect(mockCaptured[0].disposed).toBe(true); // the stale texture was released
+      expect(mockCaptured[1].disposed).toBe(false); // the neighbour's texture is untouched
+      expect(live()).toBe(2);
+    });
+
+    it('captures nothing while the scroll is moving, and once after many scroll events', async () => {
+      await render(wrap('a'));
+      await rest();
+      await act(async () => {
+        scrollOf[0].begin(0);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(2000); // the finger or momentum is still moving
+      });
+      expect(mockCaptured).toHaveLength(2);
+      await act(async () => {
+        for (let i = 0; i < 10; i++) {
+          scrollOf[0].end(0);
+          scrollOf[0].begin(0); // drag end then momentum begin, over and over
+        }
+        scrollOf[0].end(0);
+      });
+      await settle();
+      expect(mockCaptured).toHaveLength(3); // one capture for all of it
+    });
+
+    it('a capture that a newer scroll overtakes never replaces the newer texture', async () => {
+      await render(wrap('a'));
+      await rest();
+      let open: () => void = () => {};
+      mockGate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      await act(async () => {
+        scrollOf[0].end(0);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(150); // the capture starts and waits on the gate
+      });
+      await act(async () => {
+        scrollOf[0].begin(0); // the user scrolls again: that capture is out of date
+      });
+      mockGate = null;
+      await act(async () => {
+        open();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(mockCaptured[2].disposed).toBe(true); // the older capture was discarded...
+      expect(mockCaptured[0].disposed).toBe(false); // ...and the stored texture was not replaced by it
+      await act(async () => {
+        scrollOf[0].end(0);
+      });
+      await settle();
+      expect(mockCaptured).toHaveLength(4);
+      expect(mockCaptured[3].disposed).toBe(false); // the latest settled position is the one kept
+      expect(mockCaptured[0].disposed).toBe(true);
+      expect(live()).toBe(2);
+    });
+
+    it('a turn begun right after a scroll uses the live pages, not the stale texture; a settled page uses its texture', async () => {
+      const q = await render(wrap('a'));
+      await rest();
+      await fireEvent.press(q.getByTestId('next'));
+      expect(q.getByText('GPU curl')).toBeTruthy(); // not scrolled: the captured textures are used
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      await rest();
+      await act(async () => {
+        scrollOf[1].begin(1);
+        scrollOf[1].end(1);
+      });
+      await fireEvent.press(q.getByTestId('next')); // before the page settles
+      expect(q.getByText('pages not ready: layered curl')).toBeTruthy();
+    });
+
+    it('disposes every texture, and abandons a pending scroll capture, when the reader closes', async () => {
+      const q = await render(wrap('a'));
+      await rest();
+      await act(async () => {
+        scrollOf[0].end(0);
+      });
+      await q.unmount();
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(mockCaptured).toHaveLength(2); // the pending recapture never ran
+      expect(mockCaptured.every((i) => i.disposed)).toBe(true);
+    });
+
+    it('a page that does not scroll behaves as before: no extra captures', async () => {
+      await render(wrap('a'));
+      await rest();
+      await act(async () => {
+        jest.advanceTimersByTime(5000);
+      });
+      expect(mockCaptured).toHaveLength(2);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -291,6 +291,17 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
   return { count, page, base, leaf, p, grab, lean, height, size, setSize, next, prev, jumpTo, pan, width };
 }
 
+/** How long a scrolled page must be still before it is captured again. */
+export const SCROLL_SETTLE_MS = 120;
+
+/** A page that scrolls inside itself tells the turn view when a scroll begins and ends, so its texture can be refreshed. */
+export interface PageScrollEvents {
+  begin: (index: number) => void;
+  end: (index: number) => void;
+}
+const PageScrollContext = createContext<PageScrollEvents>({ begin: () => {}, end: () => {} });
+export const usePageScrollEvents = () => useContext(PageScrollContext);
+
 /**
  * Draws the resting page and, while turning, the page folding over. The fold follows a horizontal
  * drag. Each page keeps its own view (keyed by page number, in page order, stacked with zIndex), so
@@ -359,43 +370,71 @@ export function PageTurnView({
     for (const image of Object.values(owned.current)) image.dispose();
     owned.current = {};
   }, []);
+  // In-page scrolling. A page that scrolls inside itself changes what it shows without changing `base`, `key` or
+  // `leaf`, so nothing used to recapture it: its texture kept the offset it had when the page landed (R1). The page
+  // now reports when a scroll begins and ends. From the begin its texture is `dirty` (never used for a curl); while
+  // the finger or momentum moves nothing is captured; after the end a short pause recaptures just that page.
+  const [scroll, setScroll] = useState({ active: false, n: 0 });
+  const [dirty, setDirty] = useState<ReadonlySet<number>>(() => new Set());
+  const scrollEvents = useMemo<PageScrollEvents>(() => {
+    const mark = (i: number) => setDirty((d) => (d.has(i) ? d : new Set(d).add(i)));
+    return {
+      begin: (i) => {
+        mark(i);
+        setScroll((s) => ({ active: true, n: s.n + 1 }));
+      },
+      end: (i) => {
+        mark(i);
+        setScroll((s) => ({ active: false, n: s.n + 1 }));
+      },
+    };
+  }, []);
+  const done = useRef<{ base: number; key: string } | null>(null); // what the current textures were captured for
   useEffect(() => {
-    if (!skia || leaf !== null) return;
-    let cancelled = false;
+    if (!skia || leaf !== null || scroll.active) return;
+    // A new page, size or look: capture the page and its neighbours. Otherwise only the pages that were scrolled.
+    const full = done.current === null || done.current.base !== base || done.current.key !== key;
+    const wanted = [base - 1, base, base + 1].filter((i) => i >= 0 && i < count && (full || dirty.has(i)));
+    if (wanted.length === 0) return;
+    let cancelled = false; // set by the cleanup: a newer scroll, turn or setting supersedes this run
     const timer = setTimeout(async () => {
-      const images: Record<number, SkImage> = {};
+      const fresh: Record<number, SkImage> = {};
       const discard = () => {
-        for (const image of Object.values(images)) image.dispose();
+        for (const image of Object.values(fresh)) image.dispose();
       };
-      for (const index of [base - 1, base, base + 1]) {
+      for (const index of wanted) {
         const node = nodes.current.get(index);
-        if (index < 0 || index >= count || !node) continue;
+        if (!node) continue;
         try {
           const image = await skia.makeImageFromView({ current: node } as unknown as React.RefObject<null>);
-          if (image) images[index] = image;
+          if (image) fresh[index] = image;
         } catch {
           discard();
           setCaptureFailed(true); // capture is not available here: keep the layered curl
           return;
         }
         if (cancelled) {
-          discard();
+          discard(); // an older capture never replaces a newer state
           return;
         }
       }
       const previous = owned.current;
+      const images = full ? fresh : { ...previous, ...fresh };
       owned.current = images;
+      done.current = { base, key };
       setTextures({ key, images });
-      for (const image of Object.values(previous)) image.dispose();
-    }, 250);
+      setDirty((d) => (full ? (d.size === 0 ? d : new Set()) : new Set([...d].filter((i) => !wanted.includes(i)))));
+      for (const [index, image] of Object.entries(previous)) if (images[Number(index)] !== image) image.dispose();
+    }, full ? 250 : SCROLL_SETTLE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [base, leaf, count, key]);
+  }, [base, leaf, count, key, scroll, dirty]);
 
-  const front = leaf !== null && textures.key === key ? textures.images[leaf] : undefined;
-  const under = textures.key === key ? textures.images[base] : undefined;
+  // A page scrolled since it was captured has no valid texture: the layered curl (live pages) is used until it is recaptured.
+  const front = leaf !== null && textures.key === key && !dirty.has(leaf) ? textures.images[leaf] : undefined;
+  const under = textures.key === key && !dirty.has(base) ? textures.images[base] : undefined;
   const gpu = skia !== null && front !== undefined && under !== undefined;
   const curlStatus =
     skia === null
@@ -416,6 +455,7 @@ export function PageTurnView({
   if (skia) for (const i of [base - 1, base + 1]) if (i >= 0 && i < count) mounted.add(i);
   const shown = [...mounted].sort((a, b) => a - b);
   return (
+    <PageScrollContext.Provider value={scrollEvents}>
     <GestureDetector gesture={gesture}>
       <View
         style={styles.turnArea}
@@ -463,6 +503,7 @@ export function PageTurnView({
         {gpu && skia ? <skia.SkiaCurl p={p} grab={grab} lean={lean} size={size} paper={paper} front={front} under={under} /> : null}
       </View>
     </GestureDetector>
+    </PageScrollContext.Provider>
   );
 }
 

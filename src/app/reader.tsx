@@ -9,7 +9,7 @@ import { IconButton } from '@/components/Buttons';
 import { CrossFade } from '@/components/Motion';
 import { CollapsingBar } from '@/components/CollapsingBar';
 import { PageLayout, ReaderSettings } from '@/components/ReaderSettings';
-import { BookPage, PageTurnView, usePageTurn } from '@/components/BookPage';
+import { BookPage, PageTurnView, usePageScrollEvents, usePageTurn } from '@/components/BookPage';
 import { PageScrollView, usePageScroll } from '@/components/PageScroll';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { Paper, PaperKey, ReaderFontKey, paperThemes, readerSettings } from '@/theme/tokens';
@@ -246,11 +246,16 @@ function TextPage({
   // A page held to one screen scrolls inside. Gesture handler's ScrollView lets a vertical drag
   // scroll the text while a horizontal one turns the page.
   const Body = contained ? GestureScrollView : View;
+  const scrollEvents = usePageScrollEvents(); // tells the page turn when this page's scroll starts and settles
   return (
     <Body
       {...(contained
         ? {
             showsVerticalScrollIndicator: false,
+            onScrollBeginDrag: () => scrollEvents.begin(index),
+            onScrollEndDrag: () => scrollEvents.end(index),
+            onMomentumScrollBegin: () => scrollEvents.begin(index),
+            onMomentumScrollEnd: () => scrollEvents.end(index),
             style: { marginHorizontal: -INK_OVERHANG },
             contentContainerStyle: { paddingHorizontal: INK_OVERHANG },
           }
