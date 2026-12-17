@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import { CONE_GAMMA, ROLL_R, coneCurl, foldPose } from './curlGeometry';
 
 /**
  * A page curling over, in the manner of StPageFlip (github.com/Nodlik/StPageFlip) and Kindle: a corner
@@ -17,61 +18,21 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
  * Only transforms and two widths animate.
  */
 
-/** How far the pulled corner rises as the turn progresses, as a fraction of the page height. */
-export const LIFT = 0.16;
-/** How strongly the finger's vertical movement (as a fraction of the page height) leans the fold. */
-export const LEAN = 0.5;
+export { LEAN, LIFT, ROLL_R, foldPose } from './curlGeometry';
 
-export const ROLL_R = 28;
-/** Radius of the GPU curl's roll (a rounder, softer roll than the layered curl can afford). */
-export const CURL_R = 38;
-/** The GPU roll is a cone: radius CONE_R0 at the apex under the finger, growing by CONE_K per pixel along the fold. */
-export const CONE_R0 = 8;
-export const CONE_K = 0.055;
 export const ROLL_STRIPS = 12;
 const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one strip
 
 /**
- * Where the fold sits for turn progress p (0 flat, 1 turned off the left edge) on a w x h page, when the
- * page is taken at the right edge at height `grab` (0 top, 1 bottom, as a fraction of the page height).
- * The pulled point is carried to x = -w, rising or sinking as it goes by an amount that grows with its
- * distance from mid-height. Taken at mid-height the fold is a vertical line the whole way; taken near
- * a corner it starts as a diagonal across that corner and ends vertical on the left edge. `u0` is where
- * the roll starts along the fold's normal: centred on the fold once the sheet is long enough, growing
- * from nothing at the start.
- */
-export function foldPose(p: number, w: number, h: number, grab: number, lean = 0) {
-  'worklet';
-  const cy = grab * h;
-  const tilt = (grab - 0.5) * 2; // -1 top, 0 middle, 1 bottom
-  const fx = w - 2 * w * p;
-  const fy = cy - (tilt * LIFT - lean * LEAN) * h * Math.sin(Math.PI * p);
-  const dx = w - fx;
-  const dy = cy - fy;
-  const len = Math.hypot(dx, dy);
-  return { mx: (w + fx) / 2, my: (cy + fy) / 2, phi: Math.atan2(dy, dx), len, u0: -Math.min(len / 2, (Math.PI * ROLL_R) / 2) };
-}
-
-/**
- * Inputs of the curl shader for turn progress p: the contact line (point m, unit normal n pointing at the
- * lifted part), the cylinder radius, and `lift`, how much of the paper beyond the roll shows as a flat flap.
- * A corner lift (taken near the top or bottom, or leaned) shows its flap; a mid-height drag is a tube.
+ * Inputs of the curl shader for turn progress p: the cone's apex (where the fold leaves the page), the unit
+ * vector t along the fold, the unit normal n pointing at the lifted part, the cone's half-angle, and `lift`,
+ * how much of the flap shows (a corner lift shows it; a mid-height drag is mostly the roll).
  */
 export function curlUniforms(p: number, w: number, h: number, grab: number, lean: number) {
   'worklet';
-  const f = foldPose(p, w, h, grab, lean);
-  const nx = Math.cos(f.phi);
-  const ny = Math.sin(f.phi);
-  const u0 = -Math.min(f.len / 2, (Math.PI * CURL_R) / 2); // the roll is centred on the fold once the sheet is long enough
-  const corner = Math.min(1, Math.max(Math.abs((grab - 0.5) * 2), Math.abs(lean) * 2));
-  const t = Math.min(1, Math.max(0, (corner - 0.3) / 0.55));
-  const mx = f.mx + nx * u0;
-  const my = f.my + ny * u0;
-  // the apex is the finger's foot on the contact line (the finger F is the page corner C mirrored in the fold's midpoint)
-  const fx = 2 * f.mx - w;
-  const fy = 2 * f.my - grab * h;
-  const d = (fx - mx) * nx + (fy - my) * ny;
-  return { mx, my, nx, ny, r: CONE_R0, k: CONE_K, ax: fx - nx * d, ay: fy - ny * d, lift: t * t * (3 - 2 * t) };
+  const c = coneCurl(p, w, h, grab, lean);
+  if (!c.ok) return { ax: 1e6, ay: 0, tx: 0, ty: -1, nx: 1, ny: 0, gamma: CONE_GAMMA, lift: 0, ok: false }; // no fold: the apex is far off the page, which stays flat
+  return { ax: c.ax, ay: c.ay, tx: c.tx, ty: c.ty, nx: c.nx, ny: c.ny, gamma: CONE_GAMMA, lift: c.lift, ok: true };
 }
 
 /** The fold's shadow fades in as the page lifts and out as it leaves. */

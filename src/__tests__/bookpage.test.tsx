@@ -3,7 +3,8 @@ import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { BookPage, PageTurnView, shouldCommit, turnProgress, toDevanagari, usePageTurn } from '@/components/BookPage';
-import { CONE_K, CONE_R0, ROLL_R, curlUniforms, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
+import { coneCurl, conePoint } from '@/components/curlGeometry';
+import { ROLL_R, curlUniforms, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { paperThemes } from '@/theme/tokens';
 
@@ -190,8 +191,49 @@ describe('page fold geometry', () => {
     expect(curlUniforms(0.4, W, H, 1, 0).lift).toBe(1); // the bottom corner shows its flap
     expect(curlUniforms(0.4, W, H, 0, 0).lift).toBe(1);
     expect(curlUniforms(0.4, W, H, 0.5, 0.3).lift).toBeGreaterThan(0.5); // leaning the finger shows it too
-    expect(mid.r).toBe(CONE_R0);
-    expect(mid.k).toBe(CONE_K);
+    expect(mid.ok).toBe(true);
+  });
+
+  it('puts the cone apex where the fold leaves the page, on the side of the grabbed corner', () => {
+    for (const grab of [1, 0]) {
+      for (const p of [0.1, 0.3, 0.5, 0.7]) {
+        const c = coneCurl(p, W, H, grab, 0);
+        expect(c.ok).toBe(true);
+        const onEdge = Math.abs(c.ay) < 1e-6 || Math.abs(c.ay - H) < 1e-6 || Math.abs(c.ax) < 1e-6 || Math.abs(c.ax - W) < 1e-6;
+        expect(onEdge).toBe(true);
+        expect(Math.abs(c.ay - (grab === 1 ? H : 0))).toBeLessThan(1e-6); // bottom grab: apex on the bottom edge
+        expect(c.tx * c.nx + c.ty * c.ny).toBeCloseTo(0); // t is along the fold, n across it
+        expect(c.ty * (grab === 1 ? 1 : -1)).toBeLessThan(0); // t runs from the apex into the page
+      }
+    }
+  });
+
+  it('carries the pulled corner to the finger, within a few pixels while it is on the page', () => {
+    for (const grab of [1, 0.5, 0]) {
+      for (const p of [0.1, 0.3, 0.5]) {
+        const c = coneCurl(p, W, H, grab, 0);
+        const cy = grab * H;
+        const ux = (W - c.ax) * c.tx + (cy - c.ay) * c.ty;
+        const vv = (W - c.ax) * c.nx + (cy - c.ay) * c.ny;
+        const g = conePoint(Math.hypot(ux, vv), Math.atan2(vv, ux));
+        const f = foldPose(p, W, H, grab, 0);
+        const fx = 2 * f.mx - W;
+        const fy = 2 * f.my - cy;
+        expect(Math.hypot(c.ax + c.tx * g.u + c.nx * g.v - fx, c.ay + c.ty * g.u + c.ny * g.v - fy)).toBeLessThan(20);
+      }
+    }
+  });
+
+  it('keeps the page flat when there is no fold, and the apex moves smoothly as the page turns', () => {
+    expect(curlUniforms(0, W, H, 1, 0).ok).toBe(false);
+    expect(curlUniforms(0, W, H, 1, 0).ax).toBeGreaterThan(W * 100);
+    let prev = coneCurl(0.02, W, H, 1, 0);
+    for (let p = 0.03; p < 0.9; p += 0.01) {
+      const c = coneCurl(p, W, H, 1, 0);
+      expect(Math.hypot(c.ax - prev.ax, c.ay - prev.ay)).toBeLessThan(15); // no jumps between frames
+      expect(c.nx * prev.nx + c.ny * prev.ny).toBeGreaterThan(0.9);
+      prev = c;
+    }
   });
 
   it('grows the roll from nothing so a small lift does not jump', () => {
