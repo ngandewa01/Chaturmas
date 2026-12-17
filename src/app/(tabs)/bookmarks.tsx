@@ -18,7 +18,7 @@ export default function BookmarksScreen() {
           <EmptyState icon="bookmark-outline" title="अजून खुणा नाहीत" message="वाचताना वरच्या कोपऱ्यातील खूण बटण दाबा." />
         ) : (
           bookmarks.map((b) => (
-            <ContentCard key={b.id} title={b.title} subtitle="खूण" icon="bookmark-outline" onPress={() => router.push(b.route as '/home')} />
+            <ContentCard key={b.id} title={b.title} subtitle="खूण" icon="bookmark-outline" onPress={() => router.push({ pathname: '/reader', params: { page: b.id } })} />
           ))
         )}
       </ScrollView>

@@ -14,7 +14,8 @@ jest.mock('@expo/vector-icons', () => {
   const { Text: RNText } = require('react-native');
   return { Ionicons: (props: { name: string }) => <RNText>{props.name}</RNText> };
 });
-jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() } }));
+let mockParams: { page?: string } = {};
+jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() }, useLocalSearchParams: () => mockParams }));
 
 afterEach(async () => {
   await cleanup();

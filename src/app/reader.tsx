@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { AppText } from '@/components/AppText';
 import { AppHeader, ScreenContainer } from '@/components/Layout';
 import { BookmarkButton, PageScrubber, ReadingProgress } from '@/components/Controls';
@@ -23,9 +23,12 @@ const PAGE_COUNT = BOOK_MANIFEST.pages.length; // placeholder pages until the li
 export default function ReaderScreen() {
   const { ready, initialPage } = useBookmarks();
   const { colors } = useAppTheme();
+  const { page: wanted } = useLocalSearchParams<{ page?: string }>();
   // Wait for the saved position (a moment at most) so the reader opens on the right page, not page 1 first.
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
-  return <ReaderBody initialPage={initialPage()} />; // only read when the body mounts
+  // A bookmark opens its own page (`?page=<stable page id>`); otherwise the saved reading position. Only read when the body mounts.
+  const at = BOOK_MANIFEST.pages.findIndex((p) => p.id === wanted);
+  return <ReaderBody initialPage={at >= 0 ? at : initialPage()} />;
 }
 
 function ReaderBody({ initialPage }: { initialPage: number }) {

@@ -13,7 +13,8 @@ jest.mock('@expo/vector-icons', () => {
   const { Text: RNText } = require('react-native');
   return { Ionicons: (props: { name: string }) => <RNText>{props.name}</RNText> };
 });
-jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() } }));
+let mockParams: { page?: string } = {};
+jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() }, useLocalSearchParams: () => mockParams }));
 
 afterEach(async () => {
   await cleanup();
@@ -21,7 +22,10 @@ afterEach(async () => {
 });
 
 const mem = new Map<string, string>();
-beforeEach(() => mem.clear());
+beforeEach(() => {
+  mem.clear();
+  mockParams = {};
+});
 const newRepo = () => new ReaderRepo({ getItem: async (k) => mem.get(k) ?? null, setItem: async (k, v) => void mem.set(k, v) }, BOOK_MANIFEST, 'main', Date.now, 5);
 const N = BOOK_MANIFEST.pages.length;
 
@@ -79,6 +83,21 @@ describe('the reader saves and restores its place', () => {
       await cleanup();
     });
     expect(JSON.parse(mem.get(STORE_KEY) as string).books.main.position.pageId).toBe(BOOK_MANIFEST.pages[1].id);
+  });
+
+  it('opens the bookmarked page when launched from a bookmark, even if another page was last read', async () => {
+    jest.useFakeTimers();
+    mem.set(STORE_KEY, JSON.stringify({ version: 1, books: { main: { revision: 2, seq: 1, bookmarks: [], position: { pageId: BOOK_MANIFEST.pages[0].id, at: 1, revision: 2 } } } }));
+    mockParams = { page: BOOK_MANIFEST.pages[2].id };
+    const { q } = await launch();
+    expect(q.getByText(`पान 3 / ${N}`)).toBeTruthy();
+  });
+
+  it('ignores an unknown page in the link and uses the saved position', async () => {
+    jest.useFakeTimers();
+    mockParams = { page: 'main.p999' };
+    const { q } = await launch();
+    expect(q.getByText(`पान 1 / ${N}`)).toBeTruthy();
   });
 
   it('opens on page 1 when the saved page is no longer in the book', async () => {
