@@ -228,6 +228,28 @@ describe('dragging a page', () => {
     expect(Math.hypot(g.x - 60, g.y - 262)).toBeLessThan(3);
   });
 
+  it('lands a released turn only once both springs have finished, so the page never flattens while still lifted', async () => {
+    const reanimated = jest.requireMock('react-native-reanimated') as { withSpring: (...args: unknown[]) => unknown };
+    const pending: ((finished?: boolean) => void)[] = [];
+    const spy = jest.spyOn(reanimated, 'withSpring').mockImplementation((to: unknown, _config: unknown, done?: unknown) => {
+      if (typeof done === 'function') pending.push(done as (finished?: boolean) => void);
+      return to;
+    });
+    try {
+      const { drag, page } = await setUpDrag();
+      await drag(290, 400, 160, 390); // far enough to turn
+      expect(pending).toHaveLength(2); // one spring across, one up or down
+      expect(page()).toBe('0');
+      await act(async () => pending[0](false)); // interrupted: does not count
+      await act(async () => pending[1](true));
+      expect(page()).toBe('0'); // one spring has finished, the other is still moving the paper
+      await act(async () => pending[0](true));
+      expect(page()).toBe('1');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('measures the 40% in page pixels while the page is drawn smaller', async () => {
     const { drag, page } = await setUpDrag(MENU);
     await drag(250, 300, 150, 300); // 100 px on screen is 149 px of the 300 px page at this scale

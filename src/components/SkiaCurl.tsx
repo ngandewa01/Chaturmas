@@ -8,7 +8,12 @@ import { holdPose, type Bleed, type CurlHold, type PageSize } from './PageCurl';
 // The lifting page's layer has zIndex 1; the canvas must be above it or the curl is hidden behind the flat page.
 const styles = StyleSheet.create({ canvas: { position: 'absolute', zIndex: 3 } });
 
-/** The compiled shader; null if the device rejects it, in which case callers keep the layered curl. */
+/**
+ * The shader, checked once on the CPU. Native Skia throws on SkSL it cannot compile (skiaLoader catches that and
+ * keeps the layered curl); the web build returns null. This check does not depend on the device: the GPU
+ * program is built on the first draw, and a driver that rejected it would leave the canvas empty, with nothing
+ * here to notice. Only a device run can show that.
+ */
 const effect = Skia.RuntimeEffect.Make(CURL_SKSL);
 export const skiaCurlAvailable = effect !== null;
 export { makeImageFromView };

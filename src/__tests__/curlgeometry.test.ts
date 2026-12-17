@@ -89,11 +89,29 @@ describe('curl pose', () => {
     }
   });
 
-  it('lies flat until the finger has moved left of the held point', () => {
+  it('lies flat until the finger has moved the paper', () => {
     expect(curlPose(W, H, W, H, W, H).ok).toBe(false);
-    expect(curlPose(W, H, W + 40, H - 30, W, H).ok).toBe(false); // to the right: nothing to lift
+    expect(curlPose(W, H, W + 40, H, W, H).ok).toBe(false); // straight out to the right: nothing to lift
     expect(curlPose(W, H, W - 0.4, H, W, H).ok).toBe(false);
     expect(curlPose(W, H, W - 2, H, W, H).ok).toBe(true);
+    expect(curlPose(W, H * 0.5, W + 40, H * 0.5 - 30, W, H).ok).toBe(false); // held mid-edge, a lift alone moves nothing
+  });
+
+  it('lifts a corner straight up into a level roll, with nothing jumping as the finger crosses the edge', () => {
+    // Held at the bottom corner, the finger 120 px up, sweeping right across the fore-edge and back.
+    const probe = [[W, H], [W, H - 60], [W * 0.5, H], [W * 0.5, H - 100], [0, H]] as const;
+    let prev: { x: number; y: number }[] | null = null;
+    for (let i = 0; i <= 400; i++) {
+      const x = W - 6 + 12 * Math.sin((Math.PI * i) / 400); // W - 6 to W + 6 and back
+      const c = curlPose(W, H, x, H - 120, W, H);
+      expect(c.ok).toBe(true);
+      expect(c.ny).toBeGreaterThan(0.99); // the fold lies level, across the bottom of the page
+      const pts = probe.map(([px, py]) => curlPoint(c, px, py));
+      if (prev) for (let k = 0; k < pts.length; k++) expect(Math.hypot(pts[k].x - prev[k].x, pts[k].y - prev[k].y)).toBeLessThan(1);
+      prev = pts;
+    }
+    // The corner rises to the finger's height, wherever the finger is across the edge.
+    for (const x of [W - 3, W - 0.2, W + 30]) expect(curlPoint(curlPose(W, H, x, H - 120, W, H), W, H).y).toBeCloseTo(H - 120, 1);
   });
 
   it('grows from nothing: a small move moves the paper only a little', () => {
@@ -192,8 +210,13 @@ describe('curl pose', () => {
   it('pulled straight from mid-height, keeps the fold upright: a tall ribbon of even width', () => {
     const c = poseOf([1, 0.5], [0.4, 0.5]);
     expect(c.ny).toBeCloseTo(0, 12);
-    // The roll's outline (v = r) is a vertical line, so the ribbon is as wide at the top as at the bottom.
-    expect(c.tx).toBeCloseTo(0, 12);
+    // The fore-edge comes down the flap as one straight, upright line, full height: the ribbon is as wide at the
+    // top as at the bottom.
+    const [topEnd, bottomEnd] = [curlPoint(c, W, 0), curlPoint(c, W, H)];
+    expect(topEnd.layer).toBe(2);
+    expect(bottomEnd.layer).toBe(2);
+    expect(topEnd.x).toBeCloseTo(bottomEnd.x, 9);
+    expect(bottomEnd.y - topEnd.y).toBeCloseTo(H, 9);
   });
 });
 

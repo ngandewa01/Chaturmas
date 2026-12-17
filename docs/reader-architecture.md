@@ -106,8 +106,11 @@ Nothing in this curl has run on a phone yet. What was verified:
 
 Not verified:
 
-- That the shader compiles and runs in the app's Skia on Android and iOS. The app falls back to the layered curl
-  if it does not, and the debug label in the page's corner says which curl is in use.
+- That the shader compiles and runs in the app's Skia on Android and iOS. If the SkSL itself is rejected the app
+  keeps the layered curl, and the debug label in the page's corner says which curl is in use. But that check
+  runs on the CPU and is the same on every device (the CanvasKit test makes it too). The GPU program is built on
+  the first draw; if a phone's driver rejected it, the canvas would stay empty during a turn, with no fallback,
+  and the label would still say "GPU curl". A device run is the only check.
 - That `makeImageFromView` captures the page views on React Native 0.88.
 - The frame rate on any phone, the feel of the finger tracking and of the release spring, and how a reading
   page's own vertical scrolling interacts with diagonal drags.

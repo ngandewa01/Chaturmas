@@ -44,6 +44,10 @@ export const CATCH_UP_BACK = 0.3;
  * once, so there the lean is limited to lift at most LEAN times the move more (see curlPose).
  */
 export const LEAN = 2;
+/** The least distance (px) the held point is taken to be ahead of the finger: a finger past the edge holds it as if just inside. */
+export const EDGE_HOLD = 0.5;
+/** A move shorter than this (px) leaves the page flat. */
+export const FLAT_MOVE = 1;
 /** A turn completes when the finger has travelled this fraction of the page width in the turning direction, or on a flick. */
 export const COMMIT_DISTANCE = 0.4;
 /** A flick this fast (px/s) completes a turn, or cancels it if it goes back the other way. */
@@ -201,9 +205,11 @@ export function curlLayers(c: CurlPose, x: number, y: number, w: number, h: numb
  */
 export function curlPose(px: number, py: number, fx: number, fy: number, w: number, h: number): CurlPose {
   'worklet';
-  // A forward turn lifts the paper on the held point's side, so the finger must be to its left.
-  const ahead = px - fx;
-  if (ahead <= 0.5 || w <= 0 || h <= 0) return flatPose();
+  if (w <= 0 || h <= 0) return flatPose();
+  // A forward turn lifts the paper on the held point's side, towards the finger on its left. A finger level with
+  // the edge or past it holds the paper as if just inside: the fold lies level, so a corner lifted straight up or
+  // down rolls a strip along the edge, and nothing jumps as the finger crosses the edge.
+  const ahead = Math.max(EDGE_HOLD, px - fx);
   // Leaning by dy lifts the end of the edge `far` beyond the held point by about far * dy / ahead more paper.
   // That is kept under LEAN * ahead: dy under LEAN ahead^2 / far, through a smooth limit that leaves small
   // leans exact and allows more lean as the drag gets longer.
@@ -216,8 +222,8 @@ export function curlPose(px: number, py: number, fx: number, fy: number, w: numb
     dy = lift / Math.pow(1 + q4 * q4, 1 / 8);
   }
   const d = Math.hypot(ahead, dy);
+  if (d < FLAT_MOVE) return flatPose(); // the paper has not moved yet (the roll would be under a third of a pixel)
   const r = rollRadius(d, w);
-  if (r < 0.05) return flatPose();
   const nx = ahead / d;
   const ny = dy / d;
   const past = (d + Math.PI * r) / 2; // the held point's distance past the fold

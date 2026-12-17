@@ -133,6 +133,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
   const [page, setPage] = useState(start); // the page being read
   const [base, setBase] = useState(start); // the page drawn underneath the moving leaf
   const [leaf, setLeaf] = useState<number | null>(null);
+  const [turningBack, setTurningBack] = useState(false); // the leaf is the previous page, coming back over the one being read
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [size, setSize] = useState<PageSize>({ w: screenW, h: screenH }); // corrected on layout
   // The turning leaf: its held point (hx, hy), in page pixels, is drawn at (fx, fy).
@@ -153,6 +154,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
   const zoomY = useSharedValue(0);
   const dir = useSharedValue(0); // 1 forward, -1 back, PENDING direction not yet known, 0 no drag
   const busy = useSharedValue(false); // a turn is animating
+  const settling = useSharedValue(0); // springs still running after a drag: the turn lands when both have finished
   const canFwd = useSharedValue(start < count - 1);
   const canBack = useSharedValue(start > 0);
   const target = useRef(start);
@@ -214,6 +216,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
           withTiming(held.y, { duration: TURN_MS / 2, easing: arcEasing }),
         ),
       );
+      setTurningBack(!forward);
       if (forward) {
         setLeaf(from);
         setBase(to);
@@ -246,6 +249,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
   const beginDrag = useCallback((d: number) => {
     const from = target.current;
     dragFrom.current = from;
+    setTurningBack(d === -1);
     if (d === 1) {
       setLeaf(from);
       setBase(from + 1);
@@ -323,19 +327,26 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
       // page lies flat again.
       const away = turnedPoint(hx.get(), hy.get(), sheet.w);
       const toX = (d === 1) === commit ? away.x : hx.get();
-      // The spring starts at the held point's own speed (the finger's and the catch-up's), so there is no seam.
+      // The springs start at the held point's own speed (the finger's and the catch-up's), so a release that
+      // carries on the way the page goes has no seam. One that goes against it (say, a turn that commits while
+      // the finger was moving back) starts from rest: Reanimated drops a starting speed away from the target.
       const rate = d === 1 ? CATCH_UP : CATCH_UP_BACK;
       const v = heldVelocity(startX.get(), startY.get(), downX.get(), downY.get(), at.x, at.y, e.velocityX / s, e.velocityY / s, sheet.w, rate);
-      fy.set(withSpring(hy.get(), { ...SETTLE, velocity: v.y }));
-      fx.set(
-        withSpring(toX, { ...SETTLE, velocity: v.x }, (finished) => {
-          if (finished) scheduleOnRN(endDrag, d, commit);
-        }),
-      );
+      // The shape depends on both springs, so the turn lands only when both have finished: landing on the first
+      // would flatten a page the other is still lifting.
+      settling.set(2);
+      const settled = (finished?: boolean) => {
+        if (!finished) return;
+        const left = settling.get() - 1;
+        settling.set(left);
+        if (left === 0) scheduleOnRN(endDrag, d, commit);
+      };
+      fy.set(withSpring(hy.get(), { ...SETTLE, velocity: v.y }, settled));
+      fx.set(withSpring(toX, { ...SETTLE, velocity: v.x }, settled));
     },
   });
 
-  return { count, page, base, leaf, hold, width, height, zoom, zoomY, size, setSize, next, prev, jumpTo, pan };
+  return { count, page, base, leaf, turningBack, hold, width, height, zoom, zoomY, size, setSize, next, prev, jumpTo, pan };
 }
 
 /**
@@ -368,7 +379,7 @@ export function PageTurnView({
   bleed?: Bleed;
 }) {
   const { drop } = useAppTheme();
-  const { count, width, height, base, leaf, size, setSize, hold, zoom, zoomY } = turn;
+  const { count, width, height, base, leaf, turningBack, size, setSize, hold, zoom, zoomY } = turn;
   // Every page but the turning one lies flat: a hold whose point is where it was held.
   const still = useSharedValue(0);
   const rest = useMemo<CurlHold>(() => ({ hx: still, hy: still, fx: still, fy: still }), [still]);
@@ -494,13 +505,18 @@ export function PageTurnView({
               const turning = index === leaf;
               const resting = index === base || turning;
               const curled = turning && !gpu;
+              // With the GPU curl the leaf lies flat under the canvas, whose first frame comes a little after it
+              // appears. A page coming back must not cover the page being read meanwhile, so only a page being
+              // turned away is raised.
+              const raised = turning && !(gpu && turningBack);
               return (
                 <View
                   key={index}
                   ref={attach(index)}
+                  testID={`page-${index}`}
                   collapsable={false}
                   pointerEvents={turning || !resting ? 'none' : 'auto'}
-                  style={[StyleSheet.absoluteFill, turning && styles.turningLeaf, !resting && styles.preloaded]}
+                  style={[StyleSheet.absoluteFill, raised && styles.turningLeaf, !resting && styles.preloaded]}
                 >
                   <PageShadowContext.Provider value={skia === null}>
                     <PageFold
