@@ -8,12 +8,10 @@ import { SegmentedControl } from './Segmented';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { PaperKey, paperThemes, readerSettings } from '@/theme/tokens';
 
-export type ReaderMode = 'original' | 'modern';
 /** Book: one page at a time, turned by dragging. Scroll: pages one below another. */
 export type PageLayout = 'book' | 'scroll';
 
 interface ReaderSettingsProps {
-  mode: ReaderMode;
   layout: PageLayout;
   onLayout: (l: PageLayout) => void;
   paperKey: PaperKey;
@@ -30,7 +28,7 @@ interface ReaderSettingsProps {
  * by tapping the dimmed page outside it, with the Aa button, or with the Android Back button, and it
  * never pushes the page down.
  */
-export function ReaderSettings({ mode, layout, onLayout, paperKey, onPaper, fontSize, onFontSize, lineSpacing, onLineSpacing, onClose }: ReaderSettingsProps) {
+export function ReaderSettings({ layout, onLayout, paperKey, onPaper, fontSize, onFontSize, lineSpacing, onLineSpacing, onClose }: ReaderSettingsProps) {
   const { space, radius, colors, touchTarget, elevation } = useAppTheme();
   const sizeIndex = readerSettings.fontSizes.indexOf(fontSize as (typeof readerSettings.fontSizes)[number]);
   const spacingIndex = readerSettings.lineSpacing.indexOf(lineSpacing as (typeof readerSettings.lineSpacing)[number]);
@@ -63,8 +61,7 @@ export function ReaderSettings({ mode, layout, onLayout, paperKey, onPaper, font
                 { value: 'scroll', label: 'स्क्रोल', testID: 'layout-scroll' },
               ]}
             />
-            {mode === 'modern' ? (
-              <>
+            <>
                 <Row label={`अक्षराचा आकार ${fontSize}`}>
                   <IconButton icon="remove" label="अक्षर लहान करा" onPress={() => sizeIndex > 0 && onFontSize(readerSettings.fontSizes[sizeIndex - 1])} testID="font-smaller" />
                   <IconButton icon="add" label="अक्षर मोठे करा" onPress={() => sizeIndex < readerSettings.fontSizes.length - 1 && onFontSize(readerSettings.fontSizes[sizeIndex + 1])} testID="font-larger" />
@@ -73,8 +70,7 @@ export function ReaderSettings({ mode, layout, onLayout, paperKey, onPaper, font
                   <IconButton icon="remove" label="अंतर कमी करा" onPress={() => spacingIndex > 0 && onLineSpacing(readerSettings.lineSpacing[spacingIndex - 1])} testID="spacing-less" />
                   <IconButton icon="add" label="अंतर वाढवा" onPress={() => spacingIndex < readerSettings.lineSpacing.length - 1 && onLineSpacing(readerSettings.lineSpacing[spacingIndex + 1])} testID="spacing-more" />
                 </Row>
-              </>
-            ) : null}
+            </>
             <View accessibilityRole="radiogroup" accessibilityLabel="पानाचा रंग" style={{ flexDirection: 'row', gap: space.xs }}>
               {(Object.keys(paperThemes) as PaperKey[]).map((key) => {
                 const selected = key === paperKey;

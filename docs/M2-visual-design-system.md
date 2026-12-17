@@ -9,7 +9,7 @@ Skills applied in this pass (all eleven requested): design:design-system, spacin
 ## 1. Principles (design:design-system)
 
 1. **Consistency over creativity.** One set of tokens, one component per job. Nothing is styled ad hoc on a screen.
-2. **The book is the hero.** Chrome is quiet; the Marathi text and the scanned page carry the emotion.
+2. **The book is the hero.** Chrome is quiet; the Marathi text carries the emotion.
 3. **Devotional calm.** Few elements per screen, generous space, no hype.
 4. **Documented or it doesn't exist.** Every token and component below has a name, a use, and a state list.
 
@@ -118,7 +118,7 @@ Use ExpoKit components where a match exists. Install with `npx @expokit/cli@late
 | Need | Component (free) | Notes |
 |---|---|---|
 | Bottom navigation (8 modules, 5 visible + "more") | `bottom-nav` | Pair with icon-motion for selected icons. |
-| Switch Book / Module view | `segmented-control` | Scans / Unicode toggle in the reader. |
+| Switch layout | `segmented-control` | पुस्तक / स्क्रोल layout choice in the Aa sheet. (The scans / Unicode mode toggle was removed in M2.20.) |
 | Font size | `slider` | Range 16–26 px. |
 | Line spacing | `stepper` | 1.6, 1.8, 2.0. |
 | Reader settings, module filters | `bottom-sheet` | Level 4 elevation. |
@@ -129,7 +129,7 @@ Use ExpoKit components where a match exists. Install with `npx @expokit/cli@late
 | Primary buttons | `button` | Hierarchy: one primary (gold) per screen. |
 | Light/dark | `switch` | Theme toggle. |
 
-Custom components (no ExpoKit equivalent): the page viewer with zoom, the verified page-map indicator, and the ad-free unlock card.
+Custom components (no ExpoKit equivalent): the text page viewer with page curl, the verified page-map indicator, and the ad-free unlock card.
 
 Motion timing (design-eng-workflows and ui-motion):
 - Tab and list interactions: 120–180 ms, colour or opacity.
@@ -147,7 +147,7 @@ Motion timing (design-eng-workflows and ui-motion):
 - **Non-home tab → Back → Home tab** before the app can close.
 - **Home → Back** shows "Leave Sampurn Chaturmas?" with **Stay** as primary, and **Leave** as secondary.
 - **Unsaved reader state:** nothing to discard in M2, but any future note or edit asks "Discard changes?" (Keep editing primary).
-- **Restore place:** scroll position, selected tab, font size, reading mode, and last page are saved locally and restored after the app is killed.
+- **Restore place:** scroll position, selected tab, font size, layout, and last page are saved locally and restored after the app is killed.
 - **Consistency:** the on-screen back arrow, the system back button and the edge swipe all do the same thing; predictive back supported on Android.
 
 ---

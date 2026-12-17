@@ -18,7 +18,7 @@ export default function ProfileScreen() {
         <ThemeSelector value={preference} onChange={setPreference} />
 
         <SectionHeader title="वाचन" />
-        <ContentCard title="वाचन सेटिंग्ज" subtitle="अक्षराचा आकार आणि अंतर" icon="text-outline" onPress={() => router.push('/reader/modern')} />
+        <ContentCard title="वाचन सेटिंग्ज" subtitle="अक्षराचा आकार आणि अंतर" icon="text-outline" onPress={() => router.push('/reader')} />
 
         <SectionHeader title="जाहिरातमुक्त" />
         <ContentCard title="जाहिरातमुक्त आवृत्ती" subtitle="एकदाच खरेदी करा" icon="sparkles-outline" onPress={() => router.push('/ad-free')} />

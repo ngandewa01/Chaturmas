@@ -29,6 +29,8 @@ jest.mock('react-native-reanimated', () => {
       const run = typeof handlers === 'function' ? handlers : handlers.onScroll;
       run?.(event.nativeEvent ?? event);
     },
+    // The gesture-handler ScrollView combines its handlers with this; one handler is passed through.
+    useComposedEventHandler: (handlers: unknown[]) => handlers.find(Boolean) ?? (() => {}),
     useAnimatedReaction: () => {},
     withTiming: identity,
     withSpring: (v: unknown, _c?: unknown, cb?: (finished: boolean) => void) => {

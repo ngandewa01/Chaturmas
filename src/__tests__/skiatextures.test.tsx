@@ -76,10 +76,10 @@ describe('page texture lifecycle', () => {
     expect(mockCaptured.slice(2).every((i) => !i.disposed)).toBe(true); // the current ones are kept
   });
 
-  it('recaptures when the page would look different, and releases the old images', async () => {
+  it('recaptures when the page would look different (for example a new text size), and releases the old images', async () => {
     const q = await render(wrap('a'));
     await rest();
-    await q.rerender(wrap('a:zoom2'));
+    await q.rerender(wrap('a:24'));
     await rest();
     expect(mockCaptured).toHaveLength(4);
     expect(mockCaptured.slice(0, 2).every((i) => i.disposed)).toBe(true);

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 export interface Bookmark {
-  id: string; // e.g. "original:page-3" or "modern:section-2"
+  id: string; // the stable page id from the content manifest, e.g. "main.p001"
   title: string;
   route: string;
 }

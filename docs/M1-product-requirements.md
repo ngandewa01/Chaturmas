@@ -10,12 +10,13 @@
 
 ## 2. Core experience
 
-### Hybrid digital book
+### Modern text reader (decision M2.20)
 
-- Original scanned book pages.
-- Modern Unicode Marathi reading mode.
-- Switch between both modes.
-- Page navigation and zoom.
+Product decision (M2.20): the app is a **modern Unicode Marathi text reader only**. The earlier hybrid design
+(original scanned pages, a mode switch, page zoom) was removed and is not planned.
+
+- Modern Unicode Marathi text on fixed pages with stable page ids.
+- Previous / next controls, a page scrubber and a Kindle-style page curl.
 - Adjustable font size and spacing.
 - Reading progress synchronization where page mapping is verified.
 - Bookmarks and reading history.
@@ -93,7 +94,7 @@ No advertisements during book reading, prayers, or audio playback.
 - The physical book is the primary reference.
 - No invented chapters or altered religious teachings.
 - Digitization and commercial distribution require appropriate rights.
-- Original text and modern transcription must be checked for accuracy.
+- The modern transcription must be checked for accuracy against the physical book.
 - Actual book index and content structure remain pending.
 
 ## 8. Milestones

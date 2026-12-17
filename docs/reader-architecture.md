@@ -1,5 +1,27 @@
 # Reader: fixed pagination and page curl
 
+## Current structure (after M2.20)
+
+The app has **one reading experience: modern Unicode Marathi text**. The original-page mode (मूळ पाने), the mode
+selector, page zoom and scanned-page rendering were removed in M2.20. There are no scan assets in the repository.
+
+- Route: `src/app/reader.tsx` (`/reader`). It renders `TextPage` for every page, with the Aa sheet
+  (`ReaderSettings`: text size, line spacing, पुस्तक / स्क्रोल layout, paper colour), previous / next, a scrubber
+  and a bookmark button.
+- Pages: `src/content/pageManifest.ts` (fixed count, stable ids such as `main.p001`, placeholder text marked as test
+  content). Bookmarks store the manifest id and route `/reader`; they are in memory only, so nothing was migrated.
+- Page turn: `usePageTurn` (gesture and spring state) drives `PageTurnView`, which uses the Skia curl
+  (`SkiaCurl`, `curlGeometry`, `curl.sksl`) over textures of the previous, current and next text pages
+  (`BookPage`, `PageCurl`), with the layered React Native curl as fallback. Texture keys are
+  `paper:fontSize:lineSpacing`, so a settings change refreshes the textures. Textures are disposed when replaced,
+  abandoned or unmounted.
+- Shared code kept on purpose: the curl, textures and gesture code were never specific to scans.
+- Tests: `src/__tests__/reader.test.tsx` renders the screen and asserts there is one mode (no selector, no zoom,
+  no मूळ पाने), navigation, boundaries, settings and bookmark ids.
+- Not verified: behaviour on any phone with this change, performance, iOS, real Devanagari text.
+
+The sections below are the earlier brief status and design notes, kept for history.
+
 Status of the "text reader: fixed pagination and realistic page curl" brief. Placeholder content only:
 there is no book text in the app yet (M4), and nothing here may invent or alter religious text.
 

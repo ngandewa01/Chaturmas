@@ -110,7 +110,6 @@ describe('header bar while scrolling', () => {
 
 describe('reader settings sheet', () => {
   const props = {
-    mode: 'modern' as const,
     layout: 'book' as const,
     paperKey: 'cream' as const,
     fontSize: 18,
@@ -147,9 +146,10 @@ describe('reader settings sheet', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('offers text size only for modern text, but always the layout and paper', async () => {
-    const q = await show({ mode: 'original' });
-    expect(q.queryByTestId('font-larger')).toBeNull();
+  it('offers text size, line spacing, the layout and the paper colour', async () => {
+    const q = await show();
+    expect(q.getByTestId('font-larger')).toBeTruthy();
+    expect(q.getByTestId('spacing-more')).toBeTruthy();
     expect(q.getByTestId('layout-book')).toBeTruthy();
     expect(q.getByRole('radio', { name: 'कागद पान' })).toBeTruthy();
   });

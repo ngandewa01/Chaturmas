@@ -59,7 +59,7 @@ function ThemedStack() {
       >
         <Stack.Screen name="index" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-        <Stack.Screen name="reader/[mode]" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="reader" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="ad-free" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
     </>

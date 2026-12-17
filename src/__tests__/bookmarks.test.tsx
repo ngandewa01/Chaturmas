@@ -18,7 +18,7 @@ afterEach(async () => {
 describe('bookmarks state', () => {
   function Probe() {
     const { bookmarks, toggle } = useBookmarks();
-    const mark = { id: 'modern:page-1', title: 'पान 1', route: '/reader/modern' };
+    const mark = { id: 'main.p001', title: 'पान 1', route: '/reader' };
     return (
       <>
         <Text>{String(bookmarks.length)}</Text>

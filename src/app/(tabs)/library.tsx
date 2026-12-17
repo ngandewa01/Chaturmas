@@ -2,15 +2,15 @@ import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText } from '@/components/AppText';
-import { ScreenContainer, SectionHeader } from '@/components/Layout';
-import { BookCover, ContentCard } from '@/components/Cards';
+import { ScreenContainer } from '@/components/Layout';
+import { BookCover } from '@/components/Cards';
 import { PrimaryButton } from '@/components/Buttons';
 import { ReadingProgress } from '@/components/Controls';
 import { Reveal } from '@/components/Motion';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { LIBRARY_ENTRIES, PLACEHOLDER_NOTE } from '@/content/placeholders';
 
-/** Library for the one book: its cover, progress and the main reading action, then the two reading modes. */
+/** Library for the one book: its cover, progress and the one reading action. */
 export default function LibraryScreen() {
   const { space, colors, radius, elevation } = useAppTheme();
   const book = LIBRARY_ENTRIES[0];
@@ -38,18 +38,13 @@ export default function LibraryScreen() {
             <PrimaryButton
               label={started ? 'पुढे वाचा' : 'वाचन सुरू करा'}
               icon="book-outline"
-              onPress={() => router.push('/reader/modern')}
+              onPress={() => router.push('/reader')}
             />
           </View>
         </Reveal>
 
         <Reveal index={3}>
-          <SectionHeader title="वाचन पद्धत" />
-          <View style={{ gap: space.md }}>
-            <ContentCard title="मूळ पाने (स्कॅन)" subtitle="पुस्तकाची मूळ पाने, झूम व पान उलटणे" icon="albums-outline" onPress={() => router.push('/reader/original')} />
-            <ContentCard title="आधुनिक मजकूर" subtitle="स्वच्छ देवनागरी मजकूर, अक्षराचा आकार आणि अंतर बदला" icon="text-outline" onPress={() => router.push('/reader/modern')} />
-          </View>
-          <AppText variant="caption" color="textSecondary" style={{ marginTop: space.lg }}>{PLACEHOLDER_NOTE}</AppText>
+          <AppText variant="caption" color="textSecondary">{PLACEHOLDER_NOTE}</AppText>
         </Reveal>
       </ScrollView>
     </ScreenContainer>

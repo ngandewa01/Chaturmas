@@ -161,16 +161,15 @@ Tell us which of these you would want first.
 ### F. 0.2.17: reader fixes from the M2.17 audit
 
 What changed in 0.2.17 (no geometry or feature change): captured page textures are now released instead of left to
-the garbage collector, and the original-page zoom level is part of the texture key, so a zoom change refreshes the
-page used by the curl. Please report the phone model, Android version and build version with each result.
+the garbage collector. (M2.20 later removed the original-page mode and zoom, so the mode and zoom checks below
+apply to 0.2.17 only and no longer exist in the app.) Please report the phone model, Android version and build version with each result.
 Do not record a result as "works" for anything you did not try.
 
 **A. Texture lifecycle** (look for stale or wrong page images, flicker, or a page that shows another page's content)
 
 - [ ] Turn forward through all three pages with drags, then back to the first, three times round
 - [ ] Do the same with the arrow buttons only, including tapping an arrow several times quickly
-- [ ] Switch **मूळ पाने** and **आधुनिक मजकूर** several times, then turn pages: each page shows its own mode's content
-- [ ] In **मूळ पाने**, change zoom (1x, 1.5x, 2x, 3x), then use the arrows: the curling page matches the zoom you see, not an earlier one
+- [ ] ~~Mode switching and zoom checks~~ removed in M2.20 (0.2.17 only; those controls no longer exist)
 - [ ] Change text size and line spacing in the Aa sheet, then turn a page: the curl shows the new size
 - [ ] After many turns (about 30), the app is still smooth, and the label still reads "GPU curl" during a turn
 
@@ -222,11 +221,11 @@ frame-time result without a measurement.
 | 1.1 | Installs over 0.2.16 without uninstalling | NOT TESTED | |
 | 1.2 | App launches; existing data (bookmarks, reader settings) still there | NOT TESTED | |
 | 2.1 | Repeated forward and backward turns by drag: no crash, blank page or corruption | NOT TESTED | |
-| 2.2 | Switch मूळ पाने / आधुनिक मजकूर, then turn pages again | NOT TESTED | |
+| 2.2 | ~~Switch मूळ पाने / आधुनिक मजकूर~~ (0.2.17 only; mode removed in M2.20) | NOT APPLICABLE | |
 | 2.3 | Turns by gesture and by arrow buttons, mixed | NOT TESTED | |
 | 2.4 | About 30 turns: still smooth, label still "GPU curl" (a visible check only; this is not a memory measurement) | NOT TESTED | |
-| 3.1 | मूळ पाने: change zoom, then use the arrows: the curling page matches the current zoom | NOT TESTED | |
-| 3.2 | Repeat 3.1 after switching modes | NOT TESTED | |
+| 3.1 | ~~मूळ पाने zoom~~ (0.2.17 only; zoom removed in M2.20) | NOT APPLICABLE | |
+| 3.2 | ~~Repeat 3.1 after switching modes~~ (removed in M2.20) | NOT APPLICABLE | |
 | 4.1 | Label reads "GPU curl" during a turn and "GPU curl ready" at rest | NOT TESTED | |
 | 4.2 | Corner lift: cone, flap narrowing to a point, curved free edge | NOT TESTED | |
 | 4.3 | Middle grab: ribbon of near-constant width during the drag | NOT TESTED | |
@@ -253,3 +252,10 @@ spring's callback ignores whether it finished (R2); every rest recaptures all th
 frame-time and memory measurement on the phone (and on a low-end phone) before any performance change; turn off the
 debug label and replace the placeholder iOS bundle identifier before any release.
 
+### H. After M2.20: single-mode text reader (no build yet)
+
+M2.20 made the app a modern text reader only (no मूळ पाने, no mode selector, no zoom). No APK has been built from
+it. When one is built, the reader checks are: pages 1 to 3 show placeholder text marked as test content; arrows,
+scrubber and drag turns work; first and last page boundaries hold; rapid arrow taps never skip a page; the Aa sheet
+changes text size, line spacing, layout and paper colour; a bookmark survives turning pages (bookmarks are in memory
+only); Reduce Motion swaps pages at once. Results stay NOT TESTED until someone runs them on a phone.
