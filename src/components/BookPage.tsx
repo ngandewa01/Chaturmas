@@ -14,6 +14,8 @@ import type { Paper } from '@/theme/tokens';
 
 // The GPU curl, where this device can run it; otherwise the layered React Native curl below is used.
 const skia = loadSkiaCurl();
+/** Test builds name the curl in use (GPU or layered) in a corner of the page. Turn off for a release. */
+const CURL_DEBUG_LABEL = true;
 
 const DEVANAGARI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
 /** Page numbers in Devanagari digits, as printed in Marathi books. */
@@ -304,6 +306,7 @@ export function PageTurnView({
   // starts with both pages ready and does no work while the finger is down.
   const nodes = useRef(new Map<number, React.ComponentRef<typeof View>>());
   const [textures, setTextures] = useState<{ key: string; images: Record<number, SkImage> }>({ key: '', images: {} });
+  const [captureFailed, setCaptureFailed] = useState(false);
   const attach = (index: number) => (node: React.ComponentRef<typeof View> | null) => {
     if (node) nodes.current.set(index, node);
     else nodes.current.delete(index);
@@ -320,7 +323,8 @@ export function PageTurnView({
           const image = await skia.makeImageFromView({ current: node } as unknown as React.RefObject<null>);
           if (image) images[index] = image;
         } catch {
-          return; // capture is not available here: keep the layered curl
+          setCaptureFailed(true); // capture is not available here: keep the layered curl
+          return;
         }
         if (cancelled) return;
       }
@@ -335,6 +339,7 @@ export function PageTurnView({
   const front = leaf !== null && textures.key === key ? textures.images[leaf] : undefined;
   const under = textures.key === key ? textures.images[base] : undefined;
   const gpu = skia !== null && front !== undefined && under !== undefined;
+  const curlStatus = skia === null ? 'Skia unavailable: layered curl' : captureFailed ? 'capture failed: layered curl' : under === undefined ? 'preparing pages: layered curl' : 'GPU curl';
 
   // With Skia the neighbouring pages stay mounted behind the current one so they can be captured.
   const mounted = new Set([base]);
@@ -376,6 +381,11 @@ export function PageTurnView({
             </View>
           );
         })}
+        {CURL_DEBUG_LABEL ? (
+          <View pointerEvents="none" style={styles.debugLabel}>
+            <AppText variant="label" style={{ color: '#fff' }}>{curlStatus}</AppText>
+          </View>
+        ) : null}
         {gpu && skia ? <skia.SkiaCurl p={p} grab={grab} lean={lean} size={size} paper={paper} front={front} under={under} /> : null}
       </View>
     </GestureDetector>
@@ -391,5 +401,6 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
   turnArea: { flex: 1, overflow: 'hidden' },
   turningLeaf: { zIndex: 1 },
+  debugLabel: { position: 'absolute', top: 4, left: 4, zIndex: 5, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   preloaded: { zIndex: -1 }, // behind the current page, drawn in full so it can be captured
 });
