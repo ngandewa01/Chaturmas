@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { AppText } from './AppText';
 import type { SkImage } from '@shopify/react-native-skia';
-import { PageFold, type PageSize } from './PageCurl';
+import { PageFold, type Bleed, type CurlHold, type PageSize } from './PageCurl';
+import { CATCH_UP, CATCH_UP_BACK, grabPoint, heldPoint, heldVelocity, shouldCommit, turnedPoint } from './curlGeometry';
 import { loadSkiaCurl } from './skiaLoader';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -26,10 +27,30 @@ const PENDING = 2;
 /** Space left above and below the page while the menu is open. */
 const SHRINK_MARGIN = 12;
 const shrinkEasing = Easing.bezier(0.23, 1, 0.32, 1); // ease-out: the strip answers the tap at once
-/** Finger travel, as a fraction of the page width, that carries a turn from start to finish. */
-const TRAVEL = 0.85;
 // The page moves across the screen, so it uses ease-in-out rather than the UI ease-out.
 const turnEasing = Easing.bezier(0.77, 0, 0.175, 1);
+const arcEasing = Easing.bezier(0.45, 0, 0.55, 1);
+/** An arrow turn takes the page near its bottom corner, as a thumb would, and lifts it a little on the way across. */
+const ARROW_HOLD = 0.86;
+const ARROW_LIFT = 0.12;
+/** The settle after a drag: quick, and without overshoot, which would show the turn going back on itself. */
+const SETTLE = { damping: 28, stiffness: 260, mass: 1, overshootClamping: true };
+const NO_BLEED: Bleed = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/** The paper of a page area: all of it, as the page lies flat with no stacked edges beside it. */
+const paperOf = (w: number, h: number): PageSize => {
+  'worklet';
+  return { w: Math.max(1, w), h: Math.max(1, h) };
+};
+
+/**
+ * Where a point of the page area falls on the page, while the page is drawn at `scale` about the area's centre
+ * and moved down by `shift` (PageTurnView's shrink, while the menu is open).
+ */
+export function onPage(x: number, y: number, w: number, h: number, scale: number, shift: number) {
+  'worklet';
+  return { x: w / 2 + (x - w / 2) / scale, y: h / 2 + (y - h / 2 - shift) / scale };
+}
 
 /** The soft shadow under the flat page (the GPU curl draws it once, fixed, behind the page that sweeps over it). */
 function PageShadow({ shadow }: { shadow: string }) {
@@ -98,33 +119,13 @@ export function tapZone(x: number, width: number): -1 | 0 | 1 {
 }
 
 /**
- * How far a drag has carried the turn, 0 to 1. A forward drag starts at 0 and moves left; a drag
- * back starts at 1 (the page waiting off the left edge) and moves right.
- */
-export function turnProgress(dir: 1 | -1, translationX: number, width: number) {
-  'worklet';
-  const travel = Math.max(1, width * TRAVEL);
-  const p = dir === 1 ? -translationX / travel : 1 - translationX / travel;
-  return Math.min(1, Math.max(0, p));
-}
-
-/**
- * Whether a released drag completes the turn: the page has been carried far enough (40% of the way),
- * or the finger flicked in the turning direction.
- */
-export function shouldCommit(dir: 1 | -1, p: number, velocityX: number) {
-  'worklet';
-  const FLICK = 500; // px/s
-  const FAR = 0.4;
-  if (dir === 1) return velocityX < -FLICK || (p > FAR && velocityX < FLICK);
-  return velocityX > FLICK || (p < 1 - FAR && velocityX > -FLICK);
-}
-
-/**
- * Page-turn state and gesture. While a finger is down the leaf tracks it on the UI thread,
- * keeping the page's fore-edge under the finger. On release it settles with the finger's
- * velocity: forward if dragged past halfway or flicked, otherwise back. The arrows animate
- * the same turn. Reduced motion keeps dragging (direct manipulation) but taps swap instantly.
+ * Page-turn state and gesture. A drag takes hold of the page where the finger came down (the fore-edge at
+ * that height, or a corner near the top or bottom: grabPoint) and carries that point under the finger, on the
+ * UI thread, so the paper follows without React renders (curlGeometry.ts). On release the held point springs
+ * on from its own speed: off the left edge if the finger travelled 40% of the page width or flicked that way,
+ * otherwise back to where it was held. A turn back brings the previous page in from off the left edge the
+ * same way. The arrows animate the same turn, held near the bottom corner. Reduced motion keeps dragging
+ * (direct manipulation) but taps swap instantly.
  */
 export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 0 }: { swipeEnabled?: boolean; initialPage?: number } = {}) {
   const reduced = useReducedMotion();
@@ -134,17 +135,30 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
   const [leaf, setLeaf] = useState<number | null>(null);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [size, setSize] = useState<PageSize>({ w: screenW, h: screenH }); // corrected on layout
-  const p = useSharedValue(0); // how far the leaf has turned: 0 flat, 1 off the left edge
-  const grab = useSharedValue(1); // where the page was taken, as a fraction of its height (0 top, 1 bottom)
-  const lean = useSharedValue(0); // finger's vertical movement as a fraction of the height: leans the fold
+  // The turning leaf: its held point (hx, hy), in page pixels, is drawn at (fx, fy).
+  const hx = useSharedValue(0);
+  const hy = useSharedValue(0);
+  const fx = useSharedValue(0);
+  const fy = useSharedValue(0);
+  // A drag: where the held point was drawn when it began, and where the finger came down.
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+  const downX = useSharedValue(0);
+  const downY = useSharedValue(0);
+  const width = useSharedValue(1); // the page area
   const height = useSharedValue(1);
+  // While the menu is open PageTurnView draws the page smaller (`shrink`): its scale about the centre and its shift
+  // down. A drag maps the finger back onto the page through them, so the held point stays under it.
+  const zoom = useSharedValue(1);
+  const zoomY = useSharedValue(0);
   const dir = useSharedValue(0); // 1 forward, -1 back, PENDING direction not yet known, 0 no drag
-  const width = useSharedValue(1);
-  const busy = useSharedValue(false); // a settle animation is running
+  const busy = useSharedValue(false); // a turn is animating
   const canFwd = useSharedValue(start < count - 1);
   const canBack = useSharedValue(start > 0);
   const target = useRef(start);
+  const dragFrom = useRef<number | null>(null); // the page a drag started from, until it lands
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hold = useMemo<CurlHold>(() => ({ hx, hy, fx, fy }), [hx, hy, fx, fy]);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -184,22 +198,34 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
       busy.set(true);
       target.current = to;
       setPage(to);
-      if (to > from) {
+      // Held near the bottom corner and carried off the left edge (or back from there), lifting on the way.
+      const sheet = paperOf(width.get(), height.get());
+      const held = grabPoint(sheet.w, ARROW_HOLD * sheet.h, sheet.w, sheet.h);
+      const away = turnedPoint(held.x, held.y, sheet.w);
+      const forward = to > from;
+      hx.set(held.x);
+      hy.set(held.y);
+      fx.set(forward ? held.x : away.x);
+      fx.set(withTiming(forward ? away.x : held.x, { duration: TURN_MS, easing: turnEasing }));
+      fy.set(held.y);
+      fy.set(
+        withSequence(
+          withTiming(held.y - ARROW_LIFT * sheet.h, { duration: TURN_MS / 2, easing: arcEasing }),
+          withTiming(held.y, { duration: TURN_MS / 2, easing: arcEasing }),
+        ),
+      );
+      if (forward) {
         setLeaf(from);
         setBase(to);
-        p.set(0);
-        p.set(withTiming(1, { duration: TURN_MS, easing: turnEasing }));
       } else {
         setLeaf(to);
-        p.set(1);
-        p.set(withTiming(0, { duration: TURN_MS, easing: turnEasing }));
       }
       timer.current = setTimeout(() => {
         timer.current = null;
         land(to);
       }, TURN_MS);
     },
-    [count, reduced, p, busy, land],
+    [count, reduced, busy, land, width, height, hx, hy, fx, fy],
   );
 
   // Switching from the scroll layout: open at that page without a turn.
@@ -207,6 +233,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
     (to: number) => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
+      dragFrom.current = null; // a drag still settling must not land afterwards
       land(Math.max(0, Math.min(count - 1, to)));
     },
     [count, land],
@@ -218,6 +245,7 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
   // Called on the JS thread when a drag starts: draw the right pages under and on the leaf.
   const beginDrag = useCallback((d: number) => {
     const from = target.current;
+    dragFrom.current = from;
     if (d === 1) {
       setLeaf(from);
       setBase(from + 1);
@@ -229,7 +257,9 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
 
   const endDrag = useCallback(
     (d: number, commit: boolean) => {
-      const from = target.current;
+      const from = dragFrom.current;
+      dragFrom.current = null;
+      if (from === null) return;
       if (commit) haptic('light');
       land(commit ? from + d : from);
     },
@@ -248,6 +278,10 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
     onUpdate: (e) => {
       'worklet';
       let d = dir.get();
+      const sheet = paperOf(width.get(), height.get());
+      // The finger on the page, which may be drawn smaller (zoom): positions and travel in page pixels.
+      const s = zoom.get();
+      const at = onPage(e.x, e.y, width.get(), height.get(), s, zoomY.get());
       if (d === PENDING) {
         if (e.translationX === 0) return;
         d = e.translationX < 0 ? 1 : -1;
@@ -256,47 +290,61 @@ export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 
           return;
         }
         dir.set(d);
-        // Lift from where the finger came down, anywhere on the page.
-        grab.set(Math.min(1, Math.max(0, (e.y - e.translationY) / height.get())));
-        lean.set(0);
-        p.set(d === 1 ? 0 : 1);
+        // Take hold where the finger came down. A forward turn starts with the page lying flat; a turn back
+        // brings the previous page in from where a forward turn leaves it, off the left edge.
+        const x0 = at.x - e.translationX / s;
+        const y0 = at.y - e.translationY / s;
+        const held = grabPoint(x0, y0, sheet.w, sheet.h);
+        const start = d === 1 ? held : turnedPoint(held.x, held.y, sheet.w);
+        hx.set(held.x);
+        hy.set(held.y);
+        startX.set(start.x);
+        startY.set(start.y);
+        downX.set(x0);
+        downY.set(y0);
         scheduleOnRN(beginDrag, d);
       }
       if (d === 0) return;
-      const w = width.get();
-      p.set(turnProgress(d === 1 ? 1 : -1, e.translationX, w));
-      lean.set(Math.min(0.35, Math.max(-0.35, e.translationY / Math.max(1, height.get()))));
+      const drawn = heldPoint(startX.get(), startY.get(), downX.get(), downY.get(), at.x, at.y, sheet.w, d === 1 ? CATCH_UP : CATCH_UP_BACK);
+      fx.set(drawn.x);
+      fy.set(drawn.y);
     },
     onDeactivate: (e) => {
       'worklet';
       const d = dir.get();
-      if (d === 0 || d === PENDING) {
-        dir.set(0);
-        return;
-      }
       dir.set(0);
+      if (d !== 1 && d !== -1) return;
       busy.set(true);
-      const commit = e.canceled ? false : shouldCommit(d === 1 ? 1 : -1, p.get(), e.velocityX);
-      const to = d === 1 ? (commit ? 1 : 0) : commit ? 0 : 1;
-      // Hand the finger's speed to the settle so drag and animation have no seam (progress per second).
-      const velocity = -e.velocityX / Math.max(1, width.get() * TRAVEL);
-      p.set(
-        withSpring(to, { velocity, damping: 28, stiffness: 260, mass: 1, overshootClamping: true }, () => {
-          scheduleOnRN(endDrag, d, commit);
+      const sheet = paperOf(width.get(), height.get());
+      const s = zoom.get();
+      const at = onPage(e.x, e.y, width.get(), height.get(), s, zoomY.get());
+      const commit = !e.canceled && shouldCommit(d, (-d * e.translationX) / s, e.velocityX / s, sheet.w);
+      // Turned, the held point ends off the left edge; otherwise it goes back to where it was held, and the
+      // page lies flat again.
+      const away = turnedPoint(hx.get(), hy.get(), sheet.w);
+      const toX = (d === 1) === commit ? away.x : hx.get();
+      // The spring starts at the held point's own speed (the finger's and the catch-up's), so there is no seam.
+      const rate = d === 1 ? CATCH_UP : CATCH_UP_BACK;
+      const v = heldVelocity(startX.get(), startY.get(), downX.get(), downY.get(), at.x, at.y, e.velocityX / s, e.velocityY / s, sheet.w, rate);
+      fy.set(withSpring(hy.get(), { ...SETTLE, velocity: v.y }));
+      fx.set(
+        withSpring(toX, { ...SETTLE, velocity: v.x }, (finished) => {
+          if (finished) scheduleOnRN(endDrag, d, commit);
         }),
       );
     },
   });
 
-  return { count, page, base, leaf, p, grab, lean, height, size, setSize, next, prev, jumpTo, pan, width };
+  return { count, page, base, leaf, hold, width, height, zoom, zoomY, size, setSize, next, prev, jumpTo, pan };
 }
 
 /**
- * Draws the resting page and, while turning, the page folding over. The fold follows a horizontal
- * drag. Each page keeps its own view (keyed by page number, in page order, stacked with zIndex), so
- * the page being lifted keeps its scroll position and a newly shown page opens at the top.
- * `renderPage(index, minHeight)` draws a page; with `minHeight` it must be a static, non-scrolling copy
- * (used for the underside, which is only looked at).
+ * Draws the resting page and, while turning, the page curling over. Each page keeps its own view (keyed by
+ * page number, in page order, stacked with zIndex), so the page being lifted keeps its scroll position and a
+ * newly shown page opens at the top. `renderPage(index, minHeight)` draws a page; with `minHeight` it must be
+ * a static, non-scrolling copy (used for the lifted paper of the layered curl, which is only looked at).
+ * `bleed` is how far the GPU curl may draw past the page area on each side (to the edges of the screen), so
+ * that the frame never seems to cut it off. Views drawn after this one, such as a footer, still draw over it.
  */
 export function PageTurnView({
   turn,
@@ -305,6 +353,7 @@ export function PageTurnView({
   renderPage,
   onTapZone,
   shrink = null,
+  bleed = NO_BLEED,
 }: {
   turn: ReturnType<typeof usePageTurn>;
   /** While the menu is open the page shrinks to sit between the top bar and the bottom panel (heights given). */
@@ -316,10 +365,14 @@ export function PageTurnView({
   /** Changes whenever a page would look different (text size, spacing, paper): page textures are rebuilt. */
   renderKey: string;
   renderPage: (index: number, minHeight?: number) => React.ReactNode;
+  bleed?: Bleed;
 }) {
   const { drop } = useAppTheme();
-  const { count, width, height, base, leaf, size, setSize, p, grab, lean } = turn;
-  const flat = useSharedValue(0);
+  const { count, width, height, base, leaf, size, setSize, hold, zoom, zoomY } = turn;
+  // Every page but the turning one lies flat: a hold whose point is where it was held.
+  const still = useSharedValue(0);
+  const rest = useMemo<CurlHold>(() => ({ hx: still, hy: still, fx: still, fy: still }), [still]);
+  const sheet = useMemo(() => paperOf(size.w, size.h), [size.w, size.h]);
   const key = `${size.w}x${size.h}:${paper}:${renderKey}`;
   const tap = useTapGesture({
     maxDistance: 10,
@@ -330,18 +383,24 @@ export function PageTurnView({
   });
   const gesture = useSimultaneousGestures(turn.pan, tap);
   // Shrink: transforms only, so the page is never resized and its textures stay valid. It scales about its centre,
-  // then moves so the centre sits midway between the two bars.
+  // then moves so the centre sits midway between the two bars. It eases in when the menu opens and is undone at
+  // once when it closes. The scale and shift live on the turn (zoom, zoomY), so that a drag can undo them.
   const reduced = useReducedMotion();
-  const shrinkP = useSharedValue(0);
   const target = shrink ?? { top: 0, bottom: 0 };
   const shrinkScale = size.h > 0 && shrink ? Math.min(1, Math.max(0.55, (size.h - target.top - target.bottom - 2 * SHRINK_MARGIN) / size.h)) : 1;
   const shrinkShift = shrink ? (target.top - target.bottom) / 2 : 0;
+  const shrunk = shrink !== null;
   useEffect(() => {
-    shrinkP.set(reduced ? (shrink ? 1 : 0) : withTiming(shrink ? 1 : 0, { duration: 220, easing: shrinkEasing }));
-  }, [shrink, reduced, shrinkP]);
-  const groupStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: shrinkShift * shrinkP.get() }, { scale: 1 - (1 - shrinkScale) * shrinkP.get() }],
-  }));
+    if (reduced || !shrunk) {
+      zoom.set(shrinkScale);
+      zoomY.set(shrinkShift);
+      return;
+    }
+    zoom.set(withTiming(shrinkScale, { duration: 220, easing: shrinkEasing }));
+    zoomY.set(withTiming(shrinkShift, { duration: 220, easing: shrinkEasing }));
+  }, [shrunk, shrinkScale, shrinkShift, reduced, zoom, zoomY]);
+  const pagesStyle = useAnimatedStyle(() => ({ transform: [{ translateY: zoomY.get() }, { scale: zoom.get() }] }));
+  const curlStyle = useAnimatedStyle(() => ({ transform: [{ translateY: zoomY.get() }, { scale: zoom.get() }] }));
 
   // Textures of the current, previous and next pages, captured while the reader is at rest, so a turn
   // starts with both pages ready and does no work while the finger is down.
@@ -418,6 +477,7 @@ export function PageTurnView({
   return (
     <GestureDetector gesture={gesture}>
       <View
+        testID="page-turn"
         style={styles.turnArea}
         onLayout={(e) => {
           const { width: w, height: h } = e.nativeEvent.layout;
@@ -426,41 +486,49 @@ export function PageTurnView({
           setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
         }}
       >
-        <Animated.View style={[StyleSheet.absoluteFill, groupStyle]} pointerEvents="box-none">
-        {skia ? <PageShadow shadow={drop} /> : null}
-        {shown.map((index) => {
-          const turning = index === leaf;
-          const resting = index === base || turning;
-          const curled = turning && !gpu;
-          return (
-            <View
-              key={index}
-              ref={attach(index)}
-              collapsable={false}
-              pointerEvents={turning || !resting ? 'none' : 'auto'}
-              style={[StyleSheet.absoluteFill, turning && styles.turningLeaf, !resting && styles.preloaded]}
-            >
-              <PageShadowContext.Provider value={skia === null}>
-              <PageFold
-                p={curled ? p : flat}
-                grab={grab}
-                lean={lean}
-                size={size}
-                paper={paper}
-                page={renderPage(index)}
-                back={curled ? renderPage(index, size.h) : undefined}
-              />
-              </PageShadowContext.Provider>
-            </View>
-          );
-        })}
-        </Animated.View>
+        {/* The pages, the layered curl with them and the shadow under them are clipped to the page area. */}
+        <View style={styles.pages} pointerEvents="box-none">
+          <Animated.View style={[StyleSheet.absoluteFill, pagesStyle]} pointerEvents="box-none">
+            {skia ? <PageShadow shadow={drop} /> : null}
+            {shown.map((index) => {
+              const turning = index === leaf;
+              const resting = index === base || turning;
+              const curled = turning && !gpu;
+              return (
+                <View
+                  key={index}
+                  ref={attach(index)}
+                  collapsable={false}
+                  pointerEvents={turning || !resting ? 'none' : 'auto'}
+                  style={[StyleSheet.absoluteFill, turning && styles.turningLeaf, !resting && styles.preloaded]}
+                >
+                  <PageShadowContext.Provider value={skia === null}>
+                    <PageFold
+                      hold={curled ? hold : rest}
+                      size={size}
+                      sheet={sheet}
+                      paper={paper}
+                      page={renderPage(index)}
+                      // The lifted paper never carries the page's drop shadow: it would show as a second sheet on the flap.
+                      back={curled ? <PageShadowContext.Provider value={false}>{renderPage(index, size.h)}</PageShadowContext.Provider> : undefined}
+                    />
+                  </PageShadowContext.Provider>
+                </View>
+              );
+            })}
+          </Animated.View>
+        </View>
+        {/* The GPU curl is not clipped, so it can draw past the page area (bleed). It shrinks with the pages. */}
+        {skia ? (
+          <Animated.View style={[StyleSheet.absoluteFill, curlStyle]} pointerEvents="none">
+            {gpu ? <skia.SkiaCurl hold={hold} size={size} sheet={sheet} bleed={bleed} paper={paper} front={front} under={under} /> : null}
+          </Animated.View>
+        ) : null}
         {CURL_DEBUG_LABEL ? (
           <View pointerEvents="none" style={styles.debugLabel}>
             <AppText variant="label" style={{ color: '#fff' }}>{curlStatus}</AppText>
           </View>
         ) : null}
-        {gpu && skia ? <skia.SkiaCurl p={p} grab={grab} lean={lean} size={size} paper={paper} front={front} under={under} /> : null}
       </View>
     </GestureDetector>
   );
@@ -473,7 +541,9 @@ const styles = StyleSheet.create({
   leaf: { borderRadius: 4 },
   spine: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 },
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
-  turnArea: { flex: 1, overflow: 'hidden' },
+  // Not clipped: the GPU curl draws past the page area (bleed). The pages are clipped by `pages`.
+  turnArea: { flex: 1 },
+  pages: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden' },
   turningLeaf: { zIndex: 1 },
   debugLabel: { position: 'absolute', bottom: 12, left: 8, zIndex: 5, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   preloaded: { zIndex: -1 }, // behind the current page, drawn in full so it can be captured

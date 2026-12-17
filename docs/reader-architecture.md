@@ -11,7 +11,7 @@ selector, page zoom and scanned-page rendering were removed in M2.20. There are 
 - Pages: `src/content/pageManifest.ts` (fixed count, stable ids such as `main.p001`, placeholder text marked as test
   content). Bookmarks store the manifest id and route `/reader`; they are in memory only, so nothing was migrated.
 - Page turn: `usePageTurn` (gesture and spring state) drives `PageTurnView`, which uses the Skia curl
-  (`SkiaCurl`, `curlGeometry`, `curl.sksl`) over textures of the previous, current and next text pages
+  (`SkiaCurl`, `curlGeometry`, `curlShader`) over textures of the previous, current and next text pages
   (`BookPage`, `PageCurl`), with the layered React Native curl as fallback. Texture keys are
   `paper:fontSize:lineSpacing`, so a settings change refreshes the textures. Textures are disposed when replaced,
   abandoned or unmounted.
@@ -34,10 +34,12 @@ there is no book text in the app yet (M4), and nothing here may invent or alter 
 | Inspect repo, versions, current reader | Done (below) |
 | Fixed page manifest, stable page ids, validator, overflow policy | Done: `src/content/pageManifest.ts`, tests in `src/__tests__/pagemanifest.test.ts` |
 | Bookmarks use stable page ids | Done: `modern:main.p002`, not `modern:page-2` (bookmarks are in memory only, so no migration) |
-| Curl as a GPU shader (SkSL), verified on real page images | Prototype done and rendered: `docs/page-curl-prototype/` |
-| Shader inside the app (`@shopify/react-native-skia` 2.14.0, page textures, UI-thread uniforms) | **Written, builds in CI; not yet seen running on a device.** `src/components/SkiaCurl.tsx`, `curlShader.ts` |
+| Curl matched to the Kindle reference (corner lift, middle grab) | Done offline: a cylinder fitted to two reference screenshots, rendered and compared (`docs/page-curl-prototype/README.md`) |
+| Curl as a GPU shader (SkSL) | Done; compiled and checked pixel by pixel against the geometry in a unit test (CanvasKit) |
+| Shader inside the app (`@shopify/react-native-skia` 2.14.0, page textures, UI-thread uniforms) | **Written; not yet seen running on a device.** `src/components/SkiaCurl.tsx`, `curlShader.ts` |
+| Gesture: held point under the finger, release spring from the finger's velocity, 40% / flick commit | Written and unit-tested (`usePageTurn`, `curlGeometry.ts`); not yet felt on a device |
 | Adjacent-page preloading and texture cache | Written: previous/current/next pages stay mounted behind the page and are captured at rest (`PageTurnView`) |
-| Fallback | The layered React Native curl is used on web, in tests, and whenever Skia, the shader or texture capture is unavailable |
+| Fallback | The layered React Native curl (`PageCurl.tsx`, same geometry, 12 strips) is used on web, in tests, and whenever Skia, the shader or texture capture is unavailable |
 | Typography verification on Android/iOS (conjuncts, matras, verses) | Not done. Needs real text and devices |
 | Frame-rate measurement on Android/iOS, low-end hardware, landscape | Not done. Nothing has been measured on a device |
 | Reduce Motion | Existing behaviour kept: taps swap pages instantly, dragging still works |
@@ -52,9 +54,9 @@ there is no book text in the app yet (M4), and nothing here may invent or alter 
   Expo-pinned version still has to be confirmed where Expo's API is reachable.
 - No suitable open-source React Native page-curl library exists (searched npm and GitHub; the candidates are
   unmaintained or use pre-Reanimated-2 APIs). StPageFlip (MIT) supplies the fold geometry only.
-- Current implementation (0.2.7): transform-only layers in plain React Native. It builds the roll from 12
-  foreshortened strips, each holding a copy of the page. That is why it is costly, and why it cannot be a true
-  curl: it has no per-pixel shading, no perspective and no exact cylinder.
+- The layered fallback is transform-only React Native. It builds the roll from 12 foreshortened strips, each
+  holding a copy of the page. That is why it is costly, and why its light steps from strip to strip; the GPU
+  curl is the one to judge the look by.
 
 ## Rendering approach
 
@@ -62,18 +64,60 @@ Text is rendered by React Native's own text engine (so Devanagari shaping, conju
 platform's), then captured once as a texture per page. The curl is a Skia `RuntimeEffect` over those textures:
 
 ```
-current page (texture) + next page (texture) + finger position/angle + radius  ->  one fragment shader
+current page (texture) + next page (texture) + fold point, normal, radius  ->  one fragment shader
 ```
 
-Per pixel it computes the distance past the contact line under the finger and maps it onto a cylinder:
-the rising side shows the printed face, the falling side the underside (mirrored, faded text), the rest of the
-paper is rolled away, and the next page shows with a roll shadow. One draw call per frame, no React renders,
-uniforms driven from Reanimated shared values on the UI thread. Text is never rasterised in a way that
-bypasses shaping, because it is captured from the already shaped native view.
+The model was fitted to two Kindle screenshots (`docs/page-curl-prototype/README.md`). It is a cylinder. The
+paper past a straight fold rolls half a turn round it and the rest lies back over the page, mirrored and back
+side up. A corner lift narrows to a point because the page runs out where the fold meets its edges, and the
+fore-edge arching over the roll curves its outline. A middle grab makes a tall ribbon of even width.
 
-Prototype: `docs/page-curl-prototype/curl.sksl`, rendered by `render.js` (CanvasKit, which is Skia's own web
-build and the same SkSL) over two real screenshots of the app's pages, see `frames.png`. This proves the
-geometry and look. It was rendered in software in Node, so it says nothing about speed on a phone.
+- **Pose.** `curlPose` works the pose out in closed form from the point the finger holds (the fore-edge at the
+  touch's height, or a corner) and where the finger is. The held point lands exactly under the finger.
+- **Per pixel.** The shader works backwards from each pixel's distance past the fold to the paper that lands
+  there, in closed form: no loops, at most three texture reads. It finds the flap, the back of the roll, the
+  printed face inside it, and the flat page or the page underneath.
+- **Light and shadows.** The light across the roll and the shadows were fitted to the reference and are smooth
+  functions of distance. The shadows stay on the page area; past it only the paper itself is drawn.
+- **Each frame.** One draw call per frame and no React renders: the uniforms come from Reanimated shared values
+  on the UI thread. The canvas reaches past the page area to the screen's edges and over the status line below
+  the page (whose text still draws on top), so the frame never cuts the curl off. While the menu is open the
+  canvas shrinks with the page, and a drag maps the finger back onto the page (`onPage`), so the held point
+  stays under it.
+
+Text is never rasterised in a way that bypasses shaping, because it is captured from the already shaped native
+view.
+
+The geometry lives in `src/components/curlGeometry.ts`. Everything uses it: the shader's inputs, the layered
+fallback, the gesture, the offline prototype (`docs/page-curl-prototype/render.js`) and the tests.
+
+## Verified, and not verified, on a device
+
+Nothing in this curl has run on a phone yet. What was verified:
+
+- The shape and the look, offline. CanvasKit (Skia's WebAssembly build, the same SkSL compiler) rendered the
+  app's shader, on the CPU in Node, and the result was compared with the reference screenshots. Outline within
+  0 to 6 px, light within 1 to 3 levels of 255.
+- The shader's arithmetic against the geometry, pixel by pixel (`src/__tests__/curlshader.test.ts`).
+- The geometry and the gesture's maths (`curlgeometry.test.ts`).
+- The gesture wiring with simulated drags (`bookpage.test.tsx`): taking hold, commit at 40% or a flick,
+  settling back, turning back.
+- Typecheck and lint are clean.
+
+Not verified:
+
+- That the shader compiles and runs in the app's Skia on Android and iOS. The app falls back to the layered curl
+  if it does not, and the debug label in the page's corner says which curl is in use.
+- That `makeImageFromView` captures the page views on React Native 0.88.
+- The frame rate on any phone, the feel of the finger tracking and of the release spring, and how a reading
+  page's own vertical scrolling interacts with diagonal drags.
+- The layered fallback's look on a device (it only ran in tests).
+- Dragging while the menu shows the page smaller (the finger mapping through the shrink) has only run in tests.
+- Landscape, tablets and right-to-left.
+
+A page captured as a texture is a picture of it at rest. If the reader scrolls a long page after it was
+captured, the curl starts from the unscrolled picture. That cannot happen with today's placeholder pages, but
+it can with real text at large sizes.
 
 ## Overflow policy
 
@@ -83,9 +127,11 @@ scrolls inside the page. Nothing is clipped, shrunk or moved to another page. `d
 ## Next steps (in order)
 
 1. Run the Skia build on real Android and iOS devices and confirm texture capture (`makeImageFromView` on
-   React Native 0.88 element refs is the main unknown), the look, and that the fallback is not silently used.
-2. Release captured textures explicitly (`dispose`) instead of waiting for garbage collection.
-3. Measure frame times on real Android and iOS devices, including a low-end Android phone, before any claim.
+   React Native 0.88 element refs is the main unknown), the look against the reference, and that the debug
+   label reads "GPU curl" during a turn rather than a layered fallback.
+2. Measure frame times on real Android and iOS devices, including a low-end Android phone, before any claim.
+3. Recapture a page's texture when it is scrolled. Reuse textures already captured after a turn, so that quick
+   page flips use the GPU curl, not the layered one.
 
 ## Kindle-style reading (after M2.22)
 

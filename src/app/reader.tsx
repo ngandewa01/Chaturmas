@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
@@ -53,6 +53,9 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
   const [footerHeight, setFooterHeight] = useState(120); // the menu's bottom panel; the page shrinks to clear it
   const [preview, setPreview] = useState<number | null>(null); // the page under the scrubber thumb while dragging
   const [headerHeight, setHeaderHeight] = useState(128); // the header sits over the pages, which keep room for it
+  // The GPU curl may draw past the page to the edges of the screen and over the status line below it, so the frame
+  // never cuts it off. The status line's text, drawn later, stays on top of the paper.
+  const bleed = useMemo(() => ({ left: space.xs, right: space.xs, top: space.xs, bottom: STATUS_HEIGHT }), [space.xs]);
 
   // The outer edges of the page turn it (and put the menu away); the middle shows or hides the menu.
   const onTapZone = (zone: -1 | 0 | 1) => {
@@ -114,7 +117,7 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
         <View style={{ flex: 1, paddingHorizontal: isBook ? space.xs : space.md, paddingBottom: isBook ? 0 : space.xs, paddingTop: isBook ? space.xs : 0 }}>
           <CrossFade keyValue={layout}>
             {isBook ? (
-              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${fontKey}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu && !showSettings ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} />
+              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${fontKey}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu && !showSettings ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} bleed={bleed} />
             ) : (
               <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} topInset={headerHeight} />
             )}
