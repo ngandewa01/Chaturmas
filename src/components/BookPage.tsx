@@ -4,11 +4,16 @@ import { Easing, useSharedValue, withSpring, withTiming } from 'react-native-rea
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { AppText } from './AppText';
+import type { SkImage } from '@shopify/react-native-skia';
 import { PageFold, type PageSize } from './PageCurl';
+import { loadSkiaCurl } from './skiaLoader';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { haptic } from '@/motion/haptics';
 import type { Paper } from '@/theme/tokens';
+
+// The GPU curl, where this device can run it; otherwise the layered React Native curl below is used.
+const skia = loadSkiaCurl();
 
 const DEVANAGARI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
 /** Page numbers in Devanagari digits, as printed in Marathi books. */
@@ -268,7 +273,7 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
     },
   });
 
-  return { page, base, leaf, p, grab, lean, height, size, setSize, next, prev, jumpTo, pan, width };
+  return { count, page, base, leaf, p, grab, lean, height, size, setSize, next, prev, jumpTo, pan, width };
 }
 
 /**
@@ -281,16 +286,61 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
 export function PageTurnView({
   turn,
   paper,
+  renderKey,
   renderPage,
 }: {
   turn: ReturnType<typeof usePageTurn>;
   /** Colour of the page's underside. */
   paper: string;
+  /** Changes whenever a page would look different (text size, spacing, paper): page textures are rebuilt. */
+  renderKey: string;
   renderPage: (index: number, minHeight?: number) => React.ReactNode;
 }) {
-  const { width, height, base, leaf, size, setSize, p, grab, lean } = turn;
+  const { count, width, height, base, leaf, size, setSize, p, grab, lean } = turn;
   const flat = useSharedValue(0);
-  const shown = leaf === null ? [base] : [base, leaf].sort((a, b) => a - b);
+  const key = `${size.w}x${size.h}:${paper}:${renderKey}`;
+
+  // Textures of the current, previous and next pages, captured while the reader is at rest, so a turn
+  // starts with both pages ready and does no work while the finger is down.
+  const nodes = useRef(new Map<number, React.ComponentRef<typeof View>>());
+  const [textures, setTextures] = useState<{ key: string; images: Record<number, SkImage> }>({ key: '', images: {} });
+  const attach = (index: number) => (node: React.ComponentRef<typeof View> | null) => {
+    if (node) nodes.current.set(index, node);
+    else nodes.current.delete(index);
+  };
+  useEffect(() => {
+    if (!skia || leaf !== null) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const images: Record<number, SkImage> = {};
+      for (const index of [base - 1, base, base + 1]) {
+        const node = nodes.current.get(index);
+        if (index < 0 || index >= count || !node) continue;
+        try {
+          const image = await skia.makeImageFromView({ current: node } as unknown as React.RefObject<null>);
+          if (image) images[index] = image;
+        } catch {
+          return; // capture is not available here: keep the layered curl
+        }
+        if (cancelled) return;
+      }
+      setTextures({ key, images });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [base, leaf, count, key]);
+
+  const front = leaf !== null && textures.key === key ? textures.images[leaf] : undefined;
+  const under = textures.key === key ? textures.images[base] : undefined;
+  const gpu = skia !== null && front !== undefined && under !== undefined;
+
+  // With Skia the neighbouring pages stay mounted behind the current one so they can be captured.
+  const mounted = new Set([base]);
+  if (leaf !== null) mounted.add(leaf);
+  if (skia) for (const i of [base - 1, base + 1]) if (i >= 0 && i < count) mounted.add(i);
+  const shown = [...mounted].sort((a, b) => a - b);
   return (
     <GestureDetector gesture={turn.pan}>
       <View
@@ -304,20 +354,29 @@ export function PageTurnView({
       >
         {shown.map((index) => {
           const turning = index === leaf;
+          const resting = index === base || turning;
+          const curled = turning && !gpu;
           return (
-            <View key={index} pointerEvents={turning ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, turning && styles.turningLeaf]}>
+            <View
+              key={index}
+              ref={attach(index)}
+              collapsable={false}
+              pointerEvents={turning || !resting ? 'none' : 'auto'}
+              style={[StyleSheet.absoluteFill, turning && styles.turningLeaf, !resting && styles.preloaded]}
+            >
               <PageFold
-                p={turning ? p : flat}
+                p={curled ? p : flat}
                 grab={grab}
                 lean={lean}
                 size={size}
                 paper={paper}
                 page={renderPage(index)}
-                back={turning ? renderPage(index, size.h) : undefined}
+                back={curled ? renderPage(index, size.h) : undefined}
               />
             </View>
           );
         })}
+        {gpu && skia ? <skia.SkiaCurl p={p} grab={grab} lean={lean} size={size} paper={paper} front={front} under={under} /> : null}
       </View>
     </GestureDetector>
   );
@@ -332,4 +391,5 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
   turnArea: { flex: 1, overflow: 'hidden' },
   turningLeaf: { zIndex: 1 },
+  preloaded: { zIndex: -1 }, // behind the current page, drawn in full so it can be captured
 });

@@ -11,8 +11,9 @@ there is no book text in the app yet (M4), and nothing here may invent or alter 
 | Fixed page manifest, stable page ids, validator, overflow policy | Done: `src/content/pageManifest.ts`, tests in `src/__tests__/pagemanifest.test.ts` |
 | Bookmarks use stable page ids | Done: `modern:main.p002`, not `modern:page-2` (bookmarks are in memory only, so no migration) |
 | Curl as a GPU shader (SkSL), verified on real page images | Prototype done and rendered: `docs/page-curl-prototype/` |
-| Shader inside the app (`@shopify/react-native-skia`, page textures, UI-thread uniforms) | **Not started.** Needs a native dependency and an APK build |
-| Adjacent-page preloading and texture cache | Not started (depends on the line above) |
+| Shader inside the app (`@shopify/react-native-skia` 2.14.0, page textures, UI-thread uniforms) | **Written, builds in CI; not yet seen running on a device.** `src/components/SkiaCurl.tsx`, `curlShader.ts` |
+| Adjacent-page preloading and texture cache | Written: previous/current/next pages stay mounted behind the page and are captured at rest (`PageTurnView`) |
+| Fallback | The layered React Native curl is used on web, in tests, and whenever Skia, the shader or texture capture is unavailable |
 | Typography verification on Android/iOS (conjuncts, matras, verses) | Not done. Needs real text and devices |
 | Frame-rate measurement on Android/iOS, low-end hardware, landscape | Not done. Nothing has been measured on a device |
 | Reduce Motion | Existing behaviour kept: taps swap pages instantly, dragging still works |
@@ -20,7 +21,7 @@ there is no book text in the app yet (M4), and nothing here may invent or alter 
 ## Findings
 
 - Versions: Expo ~58.1.3, React Native 0.88.2, React 19.3.0, Reanimated ~4.7.1, react-native-worklets ^0.13.3,
-  react-native-gesture-handler ~3.3.0. Skia is **not installed**.
+  react-native-gesture-handler ~3.3.0. Skia is installed (see below).
 - `@shopify/react-native-skia` 2.14.0: MIT licence, active (releases through Oct 2026). Peer ranges
   (react >=19, react-native >=0.78, reanimated >=4, worklets >=0.7) cover the installed versions on paper.
   `npx expo install --check` cannot run in the build container (api.expo.dev is blocked), so the exact
@@ -57,10 +58,7 @@ scrolls inside the page. Nothing is clipped, shrunk or moved to another page. `d
 
 ## Next steps (in order)
 
-1. Add `@shopify/react-native-skia` with `npx expo install` where the Expo API is reachable; document any
-   prebuild change. Build an APK and run the shader on a device behind a flag, keeping the current curl as fallback.
-2. Capture the current, next and previous pages as textures ahead of the drag (`makeImageFromView`), cache them,
-   release them after the turn.
-3. Drive the shader from the pan gesture (finger position, lean from vertical movement, velocity-aware release),
-   keeping the logical page index unchanged until the turn completes.
-4. Measure frame times on real Android and iOS devices, including a low-end Android phone, before any claim.
+1. Run the Skia build on real Android and iOS devices and confirm texture capture (`makeImageFromView` on
+   React Native 0.88 element refs is the main unknown), the look, and that the fallback is not silently used.
+2. Release captured textures explicitly (`dispose`) instead of waiting for garbage collection.
+3. Measure frame times on real Android and iOS devices, including a low-end Android phone, before any claim.

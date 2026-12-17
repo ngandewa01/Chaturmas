@@ -5,6 +5,7 @@ uniform float2 m;       // a point on the contact line, under the finger
 uniform float2 n;       // unit normal of the contact line, pointing at the lifted part
 uniform float r;        // cylinder radius
 uniform float3 paper;   // paper colour (for the underside)
+uniform float lift;     // 0..1: how much of the paper beyond the roll lies flat over the page (a corner lift shows its flap)
 
 const float PI = 3.14159265;
 
@@ -16,7 +17,18 @@ half4 main(float2 p) {
   if (s <= 0.0) {                          // the page that has not been lifted
     half4 c = front.eval(p);
     float rollShade = 0.16 * exp(s / (r * 0.8)); // soft shadow of the roll on the page
-    return half4(c.rgb * (1.0 - rollShade), 1.0);
+    half3 page = c.rgb * (1.0 - rollShade);
+    if (lift > 0.0) {                      // the flap: paper past the roll, lying back over the page
+      float2 srcF = p + n * (PI * r - 2.0 * s);
+      if (inside(srcF)) {
+        half3 t = front.eval(srcF).rgb;
+        half3 flap = mix(t, half3(paper), 0.80) * (0.70 + 0.30 * (1.0 - exp(s / (r * 3.0))));
+        float edge = min(min(srcF.x, size.x - srcF.x), min(srcF.y, size.y - srcF.y));
+        flap *= 0.88 + 0.12 * clamp(edge / 3.0, 0.0, 1.0);      // the paper's edge reads as a thin line
+        page = mix(page, flap, lift);
+      }
+    }
+    return half4(page, 1.0);
   }
 
   if (s < r) {                             // the roll

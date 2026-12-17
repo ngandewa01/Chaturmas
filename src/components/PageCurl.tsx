@@ -47,6 +47,21 @@ export function foldPose(p: number, w: number, h: number, grab: number, lean = 0
   return { mx: (w + fx) / 2, my: (cy + fy) / 2, phi: Math.atan2(dy, dx), len, u0: -Math.min(len / 2, (Math.PI * ROLL_R) / 2) };
 }
 
+/**
+ * Inputs of the curl shader for turn progress p: the contact line (point m, unit normal n pointing at the
+ * lifted part), the cylinder radius, and `lift`, how much of the paper beyond the roll shows as a flat flap.
+ * A corner lift (taken near the top or bottom, or leaned) shows its flap; a mid-height drag is a tube.
+ */
+export function curlUniforms(p: number, w: number, h: number, grab: number, lean: number) {
+  'worklet';
+  const f = foldPose(p, w, h, grab, lean);
+  const nx = Math.cos(f.phi);
+  const ny = Math.sin(f.phi);
+  const corner = Math.min(1, Math.max(Math.abs((grab - 0.5) * 2), Math.abs(lean) * 2));
+  const t = Math.min(1, Math.max(0, (corner - 0.3) / 0.55));
+  return { mx: f.mx + nx * f.u0, my: f.my + ny * f.u0, nx, ny, r: ROLL_R, lift: t * t * (3 - 2 * t) };
+}
+
 /** The fold's shadow fades in as the page lifts and out as it leaves. */
 export function foldShadow(p: number) {
   'worklet';

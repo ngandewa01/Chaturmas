@@ -59,3 +59,8 @@ jest.mock('expo-haptics', () => ({
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
 }));
+
+// Skia needs its native module. Unit tests run the layered curl, as on web or any device without Skia.
+jest.mock('@shopify/react-native-skia', () => {
+  throw new Error('Skia is not available in unit tests');
+});

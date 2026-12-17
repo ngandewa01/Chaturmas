@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { BookPage, PageTurnView, shouldCommit, turnProgress, toDevanagari, usePageTurn } from '@/components/BookPage';
-import { ROLL_R, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
+import { ROLL_R, curlUniforms, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { paperThemes } from '@/theme/tokens';
 
@@ -18,7 +18,7 @@ function Harness() {
       <Text testID="page">{String(turn.page)}</Text>
       <Text testID="next" onPress={turn.next}>next</Text>
       <Text testID="prev" onPress={turn.prev}>prev</Text>
-      <PageTurnView turn={turn} paper="#fff" renderPage={(i) => <Text>{`leaf ${i}`}</Text>} />
+      <PageTurnView turn={turn} paper="#fff" renderKey="t" renderPage={(i) => <Text>{`leaf ${i}`}</Text>} />
     </>
   );
 }
@@ -76,7 +76,7 @@ function StubHarness() {
     <>
       <Text testID="next" onPress={turn.next}>next</Text>
       <Text testID="prev" onPress={turn.prev}>prev</Text>
-      <PageTurnView turn={turn} paper="#fff" renderPage={(i) => <PageStub index={i} />} />
+      <PageTurnView turn={turn} paper="#fff" renderKey="t" renderPage={(i) => <PageStub index={i} />} />
     </>
   );
 }
@@ -181,6 +181,16 @@ describe('page fold geometry', () => {
     expect(foldPose(0.4, W, H, 0.5, 0.2).phi).toBeLessThan(0);
     expect(foldPose(0.4, W, H, 0.5, -0.2).phi).toBeGreaterThan(0);
     expect(foldPose(1, W, H, 0.5, 0.3).phi).toBeCloseTo(0);
+  });
+
+  it('gives the shader a unit normal, and shows the flap only for corner lifts', () => {
+    const mid = curlUniforms(0.4, W, H, 0.5, 0);
+    expect(Math.hypot(mid.nx, mid.ny)).toBeCloseTo(1);
+    expect(mid.lift).toBe(0); // a mid-height drag is a tube
+    expect(curlUniforms(0.4, W, H, 1, 0).lift).toBe(1); // the bottom corner shows its flap
+    expect(curlUniforms(0.4, W, H, 0, 0).lift).toBe(1);
+    expect(curlUniforms(0.4, W, H, 0.5, 0.3).lift).toBeGreaterThan(0.5); // leaning the finger shows it too
+    expect(mid.r).toBe(ROLL_R);
   });
 
   it('grows the roll from nothing so a small lift does not jump', () => {
