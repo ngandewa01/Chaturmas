@@ -17,9 +17,10 @@ import { useAppTheme } from '@/theme/ThemeProvider';
 import { Paper, PaperKey, paperThemes, readerSettings } from '@/theme/tokens';
 import { useBookmarks } from '@/state/BookmarksProvider';
 import { PLACEHOLDER_NOTE } from '@/content/placeholders';
+import { PLACEHOLDER_MANIFEST } from '@/content/pageManifest';
 
 const BOOK_TITLE = 'संपूर्ण चातुर्मास';
-const PAGE_COUNT = 3; // placeholder pages until licensed scans and text exist (M4)
+const PAGE_COUNT = PLACEHOLDER_MANIFEST.pages.length; // placeholder pages until the licensed text exists (M4)
 const ZOOM_STEPS = [1, 1.5, 2, 3] as const;
 
 /** Reader: the book as printed pages, in original (scanned) or modern (Unicode text) mode. */
@@ -64,7 +65,8 @@ export default function ReaderScreen() {
     return () => sub.remove();
   }, [showSettings]);
 
-  const bookmarkId = `${mode}:page-${page + 1}`;
+  // Bookmarks name the page by its stable id, never by its position.
+  const bookmarkId = `${mode}:${PLACEHOLDER_MANIFEST.pages[page].id}`;
   const title = mode === 'original' ? 'मूळ पाने' : 'आधुनिक मजकूर';
   const toggleSettings = () => setShowSettings((s) => !s);
   const bookmark = (

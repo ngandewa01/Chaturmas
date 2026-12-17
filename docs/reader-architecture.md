@@ -1,0 +1,66 @@
+# Reader: fixed pagination and page curl
+
+Status of the "text reader: fixed pagination and realistic page curl" brief. Placeholder content only:
+there is no book text in the app yet (M4), and nothing here may invent or alter religious text.
+
+## Status against the brief
+
+| Part | State |
+|---|---|
+| Inspect repo, versions, current reader | Done (below) |
+| Fixed page manifest, stable page ids, validator, overflow policy | Done: `src/content/pageManifest.ts`, tests in `src/__tests__/pagemanifest.test.ts` |
+| Bookmarks use stable page ids | Done: `modern:main.p002`, not `modern:page-2` (bookmarks are in memory only, so no migration) |
+| Curl as a GPU shader (SkSL), verified on real page images | Prototype done and rendered: `docs/page-curl-prototype/` |
+| Shader inside the app (`@shopify/react-native-skia`, page textures, UI-thread uniforms) | **Not started.** Needs a native dependency and an APK build |
+| Adjacent-page preloading and texture cache | Not started (depends on the line above) |
+| Typography verification on Android/iOS (conjuncts, matras, verses) | Not done. Needs real text and devices |
+| Frame-rate measurement on Android/iOS, low-end hardware, landscape | Not done. Nothing has been measured on a device |
+| Reduce Motion | Existing behaviour kept: taps swap pages instantly, dragging still works |
+
+## Findings
+
+- Versions: Expo ~58.1.3, React Native 0.88.2, React 19.3.0, Reanimated ~4.7.1, react-native-worklets ^0.13.3,
+  react-native-gesture-handler ~3.3.0. Skia is **not installed**.
+- `@shopify/react-native-skia` 2.14.0: MIT licence, active (releases through Oct 2026). Peer ranges
+  (react >=19, react-native >=0.78, reanimated >=4, worklets >=0.7) cover the installed versions on paper.
+  `npx expo install --check` cannot run in the build container (api.expo.dev is blocked), so the exact
+  Expo-pinned version still has to be confirmed where Expo's API is reachable.
+- No suitable open-source React Native page-curl library exists (searched npm and GitHub; the candidates are
+  unmaintained or use pre-Reanimated-2 APIs). StPageFlip (MIT) supplies the fold geometry only.
+- Current implementation (0.2.7): transform-only layers in plain React Native. It builds the roll from 12
+  foreshortened strips, each holding a copy of the page. That is why it is costly, and why it cannot be a true
+  curl: it has no per-pixel shading, no perspective and no exact cylinder.
+
+## Rendering approach
+
+Text is rendered by React Native's own text engine (so Devanagari shaping, conjuncts and matras are the
+platform's), then captured once as a texture per page. The curl is a Skia `RuntimeEffect` over those textures:
+
+```
+current page (texture) + next page (texture) + finger position/angle + radius  ->  one fragment shader
+```
+
+Per pixel it computes the distance past the contact line under the finger and maps it onto a cylinder:
+the rising side shows the printed face, the falling side the underside (mirrored, faded text), the rest of the
+paper is rolled away, and the next page shows with a roll shadow. One draw call per frame, no React renders,
+uniforms driven from Reanimated shared values on the UI thread. Text is never rasterised in a way that
+bypasses shaping, because it is captured from the already shaped native view.
+
+Prototype: `docs/page-curl-prototype/curl.sksl`, rendered by `render.js` (CanvasKit, which is Skia's own web
+build and the same SkSL) over two real screenshots of the app's pages, see `frames.png`. This proves the
+geometry and look. It was rendered in software in Node, so it says nothing about speed on a phone.
+
+## Overflow policy
+
+Page identity and bounds are fixed. If text does not fit (bigger text, small screen, landscape) the page body
+scrolls inside the page. Nothing is clipped, shrunk or moved to another page. `detectOverflow` reports it.
+
+## Next steps (in order)
+
+1. Add `@shopify/react-native-skia` with `npx expo install` where the Expo API is reachable; document any
+   prebuild change. Build an APK and run the shader on a device behind a flag, keeping the current curl as fallback.
+2. Capture the current, next and previous pages as textures ahead of the drag (`makeImageFromView`), cache them,
+   release them after the turn.
+3. Drive the shader from the pan gesture (finger position, lean from vertical movement, velocity-aware release),
+   keeping the logical page index unchanged until the turn completes.
+4. Measure frame times on real Android and iOS devices, including a low-end Android phone, before any claim.
