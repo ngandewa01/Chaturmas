@@ -13,7 +13,7 @@ Author, editor, publisher, edition, year and ISBN are **not needed** and are not
 |---|---|
 | Title as printed | UNKNOWN. The app is named "संपूर्ण चातुर्मास" (Sampurn Chaturmas) as a working title; whether that is the exact printed title is unconfirmed |
 | Language and script | Marathi, Devanagari (the app's schema: `mr`) |
-| Chapters, printed pages | UNKNOWN. The index and chapter names are not available and none are assumed |
+| Chapters, printed pages | Partly seen, not yet reviewed: one photograph of the printed contents page was received (see the intake log). It shows the book numbers its pages in Devanagari digits and organises the contents as titled items with page numbers under a first part, not as numbered chapters. No title or page number from it has been entered into the source |
 
 The source schema keeps only `edition.transcribedFrom` (section 2).
 
@@ -88,3 +88,13 @@ notes may be added.
 ad-free purchase is to go ahead (it decides whether commercial permission is needed).
 
 See `docs/content-ingestion-workflow.md` for the process once these are supplied.
+
+## 7. Intake log
+
+| # | Item | Printed page | Copy used | Received on | Status |
+|---|---|---|---|---|---|
+| 1 | One photograph of the contents page ("अनुक्रमणिका"), a page of the physical book, taken at an angle | printed (५) | PENDING (which copy and whose) | 2026-12-17, from the owner | **Received, not transcribed.** Held as a working copy outside this repository. Transcription into the source waits for confirmed rights (section 3); the photo is only a reference and is not shown in the app |
+
+Notes for the reviewer when transcription is allowed: the photo is at an angle and some Devanagari digits in the page-number columns
+are hard to tell apart; each number must be checked against the physical page, not read from the photo alone. The contents page is
+laid out in several columns, so the reading order and which page number belongs to which title must be confirmed from the book.
