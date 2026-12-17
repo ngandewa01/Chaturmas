@@ -236,16 +236,11 @@ describe('release gate: scope of the permission and the source record', () => {
     expect(codes(validateForRelease(s))).toEqual(['rights']);
   });
   it('refuses a source with no record of what it was transcribed from', () => {
-    for (const edition of [undefined, {}, { transcribedFrom: '  ' }, { author: 'A' }]) {
+    for (const edition of [undefined, {}, { transcribedFrom: '  ' }]) {
       const s = ready();
       s.edition = edition;
       expect(codes(validateForRelease(s))).toEqual(['source-record']);
     }
-  });
-  it('allows the other edition details to stay unknown', () => {
-    const s = ready();
-    s.edition = { transcribedFrom: 'copy held by the owner' };
-    expect(validateForRelease(s)).toEqual([]);
   });
 });
 

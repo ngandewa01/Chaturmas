@@ -7,21 +7,15 @@ rights section is complete the app contains only artificial test pages, and no r
 
 ## 1. The book
 
+Author, editor, publisher, edition, year and ISBN are **not needed** and are not recorded here or in the source.
+
 | Item | Value |
 |---|---|
 | Title as printed | UNKNOWN. The app is named "संपूर्ण चातुर्मास" (Sampurn Chaturmas) as a working title; whether that is the exact printed title is unconfirmed |
-| Subtitle as printed | UNKNOWN |
-| Author | UNKNOWN |
-| Editor / compiler / translator | UNKNOWN |
-| Publisher | UNKNOWN |
-| Edition, printing, year | UNKNOWN |
-| ISBN or other identifier | UNKNOWN |
 | Language and script | Marathi, Devanagari (the app's schema: `mr`) |
-| Number of printed pages / chapters | UNKNOWN. The index and chapter names are not available and none are assumed |
-| Front matter, preface, index pages | UNKNOWN whether any is to be included |
+| Chapters, printed pages | UNKNOWN. The index and chapter names are not available and none are assumed |
 
-The source schema holds these as `edition` in `content/book/book.json` (`subtitle`, `author`, `editor`, `publisher`, `edition`, `year`,
-`transcribedFrom`), each as printed.
+The source schema keeps only `edition.transcribedFrom` (section 2).
 
 ## 2. Source material used for transcription
 
@@ -82,10 +76,9 @@ Gaps that remain, on purpose or for a later milestone:
 
 ## 6. Information still needed
 
-**From the physical book:** exact title and subtitle; author, editor or compiler; publisher, edition and year; the contents page and
-chapter names and numbering; whether pages are numbered and how (Devanagari or Latin digits); whether it has verse, lists, tables,
-footnotes, margin notes or illustrations; spelling conventions, Sanskrit passages and danda and numeral usage; the page range of the
-first chapter to transcribe.
+**From the physical book:** the exact printed title; the contents page, chapter names and numbering; whether pages are numbered and
+how (Devanagari or Latin digits); whether it has verse, lists, tables, footnotes, margin notes or illustrations; spelling conventions,
+Sanskrit passages and danda and numeral usage; the page range of the first chapter to transcribe.
 
 **From the rights holder:** who they are; a written statement of permission for digitisation, in-app reproduction and commercial
 distribution (each separately); its date, signatory, conditions (attribution, territory, term, revocation); and whether editorial

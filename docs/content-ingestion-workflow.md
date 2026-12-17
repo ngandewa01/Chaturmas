@@ -79,8 +79,7 @@ it may be taken from the internet, from memory or from another edition; only the
 1. **Receive.** The owner supplies the pages of one chapter (photographs or scans of the physical pages are working copies for
    the transcriber only: they are not stored in this repository, not shown in the app, and not scanned-page reading). Record
    in the intake log (below) the chapter, the printed page range, the copy used and the date received.
-2. **Set up.** Fill `edition` in `book.json` from the title page and imprint exactly as printed; leave out anything the book
-   does not state. Create the chapter file with ids that are labels (`<book>.<chapter>.<n>`), never counters.
+2. **Set up.** Fill `edition.transcribedFrom` in `book.json` (the physical copy and its holder). No author or publisher details are kept. Create the chapter file with ids that are labels (`<book>.<chapter>.<n>`), never counters.
 3. **Transcribe** into Marathi Unicode (NFC), page by page, keeping the book's wording, spelling, punctuation, paragraph and verse
    line breaks and its own religious terms exactly, even where they look unusual. Do not correct, modernise, summarise or
    fill gaps. Mark anything unreadable in the intake log (never guess a word into the text). The printed page number goes in

@@ -28,17 +28,10 @@ export interface Rights {
 }
 
 /**
- * Which printed edition the text is transcribed from. Every field is as printed in the book and none is guessed;
- * leave a field out when the book does not say. `transcribedFrom` (what was physically read, for example the copy
- * and its owner) is required for release so the text can always be traced to a source.
+ * What the text was read from (for example the physical copy and who holds it). Required for release so the text can
+ * always be traced to a source. No author, publisher or edition details are kept: the app does not need them.
  */
 export interface Edition {
-  subtitle?: string;
-  author?: string;
-  editor?: string;
-  publisher?: string;
-  edition?: string;
-  year?: string;
   transcribedFrom?: string;
 }
 
