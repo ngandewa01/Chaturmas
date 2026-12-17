@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { BookPage, PageTurnView, shouldCommit, turnProgress, toDevanagari, usePageTurn } from '@/components/BookPage';
-import { CURL_R, ROLL_R, curlUniforms, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
+import { CONE_K, CONE_R0, ROLL_R, curlUniforms, foldPose, foldReach, foldShadow } from '@/components/PageCurl';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { paperThemes } from '@/theme/tokens';
 
@@ -190,7 +190,8 @@ describe('page fold geometry', () => {
     expect(curlUniforms(0.4, W, H, 1, 0).lift).toBe(1); // the bottom corner shows its flap
     expect(curlUniforms(0.4, W, H, 0, 0).lift).toBe(1);
     expect(curlUniforms(0.4, W, H, 0.5, 0.3).lift).toBeGreaterThan(0.5); // leaning the finger shows it too
-    expect(mid.r).toBe(CURL_R);
+    expect(mid.r).toBe(CONE_R0);
+    expect(mid.k).toBe(CONE_K);
   });
 
   it('grows the roll from nothing so a small lift does not jump', () => {

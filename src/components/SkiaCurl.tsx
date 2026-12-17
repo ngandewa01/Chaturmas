@@ -43,7 +43,7 @@ export function SkiaCurl({
   const rgb = hexToRgb(paper);
   const uniforms = useDerivedValue(() => {
     const u = curlUniforms(p.get(), w, h, grab.get(), lean.get());
-    return { size: [w, h], m: [u.mx, u.my], n: [u.nx, u.ny], r: u.r, lift: u.lift, paper: rgb };
+    return { size: [w, h], m: [u.mx, u.my], n: [u.nx, u.ny], r: u.r, k: u.k, a: [u.ax, u.ay], lift: u.lift, paper: rgb };
   });
   if (!effect) return null;
   const rect = { x: 0, y: 0, width: w, height: h };

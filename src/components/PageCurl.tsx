@@ -25,6 +25,9 @@ export const LEAN = 0.5;
 export const ROLL_R = 28;
 /** Radius of the GPU curl's roll (a rounder, softer roll than the layered curl can afford). */
 export const CURL_R = 38;
+/** The GPU roll is a cone: radius CONE_R0 at the apex under the finger, growing by CONE_K per pixel along the fold. */
+export const CONE_R0 = 8;
+export const CONE_K = 0.055;
 export const ROLL_STRIPS = 12;
 const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one strip
 
@@ -62,7 +65,13 @@ export function curlUniforms(p: number, w: number, h: number, grab: number, lean
   const u0 = -Math.min(f.len / 2, (Math.PI * CURL_R) / 2); // the roll is centred on the fold once the sheet is long enough
   const corner = Math.min(1, Math.max(Math.abs((grab - 0.5) * 2), Math.abs(lean) * 2));
   const t = Math.min(1, Math.max(0, (corner - 0.3) / 0.55));
-  return { mx: f.mx + nx * u0, my: f.my + ny * u0, nx, ny, r: CURL_R, lift: t * t * (3 - 2 * t) };
+  const mx = f.mx + nx * u0;
+  const my = f.my + ny * u0;
+  // the apex is the finger's foot on the contact line (the finger F is the page corner C mirrored in the fold's midpoint)
+  const fx = 2 * f.mx - w;
+  const fy = 2 * f.my - grab * h;
+  const d = (fx - mx) * nx + (fy - my) * ny;
+  return { mx, my, nx, ny, r: CONE_R0, k: CONE_K, ax: fx - nx * d, ay: fy - ny * d, lift: t * t * (3 - 2 * t) };
 }
 
 /** The fold's shadow fades in as the page lifts and out as it leaves. */

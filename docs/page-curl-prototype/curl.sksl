@@ -3,9 +3,11 @@ uniform shader under;   // the page underneath
 uniform float2 size;    // page size in pixels
 uniform float2 m;       // a point on the contact line, under the finger
 uniform float2 n;       // unit normal of the contact line, pointing at the lifted part
-uniform float r;        // cylinder radius
+uniform float r;        // roll radius at the apex (the point of the cone, under the finger)
 uniform float3 paper;   // paper colour (for the underside)
 uniform float lift;     // 0..1: how much of the paper beyond the roll lies flat over the page (a corner lift shows its flap)
+uniform float2 a;       // apex of the cone: the thinnest part of the roll, on the contact line under the finger
+uniform float k;        // how fast the radius grows along the fold, so the roll is a cone and not a band
 
 const float PI = 3.14159265;
 
@@ -23,13 +25,15 @@ half4 underside(half4 c, float lit, float shine) {
 
 half4 main(float2 p) {
   float s = dot(p - m, n);                 // signed distance past the contact line
+  float along = dot(p - a, float2(-n.y, n.x));                       // distance along the fold from the apex
+  float R = min(r + k * (sqrt(along * along + 3600.0) - 60.0), 80.0);   // local radius: grows away from the apex, rounded so the fold edge is a smooth curve
 
   if (s <= 0.0) {                          // the page that has not been lifted
-    half4 page = shade(front.eval(p), 1.0 - 0.16 * exp(s / (r * 0.8)));   // soft shadow of the roll
+    half4 page = shade(front.eval(p), 1.0 - 0.16 * exp(s / (R * 0.8)));   // soft shadow of the roll
     if (lift > 0.0) {                      // the flap: paper past the roll, lying back over the page
-      float2 srcF = p + n * (PI * r - 2.0 * s);
+      float2 srcF = p + n * (PI * R - 2.0 * s);
       if (inside(srcF)) {
-        float lit = 0.80 + 0.20 * (1.0 - exp(s / (r * 3.0)));
+        float lit = 0.80 + 0.20 * (1.0 - exp(s / (R * 3.0)));
         half4 flap = underside(front.eval(srcF), lit, 0.0);
         float edge = min(min(srcF.x, size.x - srcF.x), min(srcF.y, size.y - srcF.y));
         flap = shade(flap, 0.90 + 0.10 * clamp(edge / 3.0, 0.0, 1.0));    // the paper's edge reads as a thin line
@@ -48,13 +52,13 @@ half4 main(float2 p) {
     return page;
   }
 
-  if (s < r) {                             // the roll
-    float t1 = asin(s / r);                // rising side, printed face up
+  if (s < R) {                             // the roll
+    float t1 = asin(s / R);                // rising side, printed face up
     float t2 = PI - t1;                    // falling side, underside up (on top)
     half4 lower = shade(under.eval(p), 0.66);
-    float2 src1 = p + n * (r * t1 - s);
+    float2 src1 = p + n * (R * t1 - s);
     if (inside(src1)) lower = shade(front.eval(src1), 0.82 + 0.18 * sin(t1));
-    float2 src2 = p + n * (r * t2 - s);
+    float2 src2 = p + n * (R * t2 - s);
     if (inside(src2)) {
       float st = max(sin(t2), 0.0);
       half4 top = underside(front.eval(src2), 0.62 + 0.38 * pow(st, 0.8), 0.24 * pow(st, 14.0));
@@ -63,6 +67,6 @@ half4 main(float2 p) {
     return lower;
   }
 
-  float shadow = 0.34 * exp(-(s - r) / (r * 0.9));   // the next page, shadowed by the roll
+  float shadow = 0.34 * exp(-(s - R) / (R * 0.9));   // the next page, shadowed by the roll
   return shade(under.eval(p), 1.0 - shadow);
 }
