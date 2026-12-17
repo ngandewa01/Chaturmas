@@ -23,6 +23,8 @@ export const LIFT = 0.16;
 export const LEAN = 0.5;
 
 export const ROLL_R = 28;
+/** Radius of the GPU curl's roll (a rounder, softer roll than the layered curl can afford). */
+export const CURL_R = 38;
 export const ROLL_STRIPS = 12;
 const ROLL_S = (Math.PI * ROLL_R) / ROLL_STRIPS; // page length carried by one strip
 
@@ -57,9 +59,10 @@ export function curlUniforms(p: number, w: number, h: number, grab: number, lean
   const f = foldPose(p, w, h, grab, lean);
   const nx = Math.cos(f.phi);
   const ny = Math.sin(f.phi);
+  const u0 = -Math.min(f.len / 2, (Math.PI * CURL_R) / 2); // the roll is centred on the fold once the sheet is long enough
   const corner = Math.min(1, Math.max(Math.abs((grab - 0.5) * 2), Math.abs(lean) * 2));
   const t = Math.min(1, Math.max(0, (corner - 0.3) / 0.55));
-  return { mx: f.mx + nx * f.u0, my: f.my + ny * f.u0, nx, ny, r: ROLL_R, lift: t * t * (3 - 2 * t) };
+  return { mx: f.mx + nx * u0, my: f.my + ny * u0, nx, ny, r: CURL_R, lift: t * t * (3 - 2 * t) };
 }
 
 /** The fold's shadow fades in as the page lifts and out as it leaves. */
