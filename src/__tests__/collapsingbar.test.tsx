@@ -114,12 +114,13 @@ describe('reader settings sheet', () => {
     paperKey: 'cream' as const,
     fontSize: 18,
     lineSpacing: 1.8,
+    fontKey: 'serif' as const,
   };
   const noop = () => {};
   const show = (extra: Partial<React.ComponentProps<typeof ReaderSettings>> = {}) =>
     render(
       <ThemeProvider initial="light">
-        <ReaderSettings {...props} onLayout={noop} onPaper={noop} onFontSize={noop} onLineSpacing={noop} onClose={noop} {...extra} />
+        <ReaderSettings {...props} onLayout={noop} onPaper={noop} onFontSize={noop} onLineSpacing={noop} onFont={noop} onClose={noop} {...extra} />
       </ThemeProvider>,
     );
 
@@ -141,16 +142,40 @@ describe('reader settings sheet', () => {
     const onClose = jest.fn();
     const onLayout = jest.fn();
     const q = await show({ onClose, onLayout });
+    await fireEvent.press(q.getByTestId('tab-layout'));
     await fireEvent.press(q.getByTestId('layout-scroll'));
     expect(onLayout).toHaveBeenCalledWith('scroll');
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('offers text size, line spacing, the layout and the paper colour', async () => {
+  it('has three tabs: text, layout and theme, each with its own controls', async () => {
     const q = await show();
-    expect(q.getByTestId('font-larger')).toBeTruthy();
+    expect(q.getByTestId('font-larger')).toBeTruthy(); // the text tab is open first
+    expect(q.getByTestId('font-serif')).toBeTruthy();
+    expect(q.queryByTestId('spacing-more')).toBeNull();
+    await fireEvent.press(q.getByTestId('tab-layout'));
     expect(q.getByTestId('spacing-more')).toBeTruthy();
     expect(q.getByTestId('layout-book')).toBeTruthy();
+    await fireEvent.press(q.getByTestId('tab-theme'));
     expect(q.getByRole('radio', { name: 'कागद पान' })).toBeTruthy();
+    expect(q.getByTestId('preset-lowVision')).toBeTruthy();
+  });
+
+  it('applies a preset as text size and line spacing together, and marks the one in use', async () => {
+    const onFontSize = jest.fn();
+    const onLineSpacing = jest.fn();
+    const q = await show({ onFontSize, onLineSpacing });
+    await fireEvent.press(q.getByTestId('tab-theme'));
+    expect(q.getByTestId('preset-standard').props.accessibilityState.selected).toBe(true); // 18 and 1.8
+    await fireEvent.press(q.getByTestId('preset-lowVision'));
+    expect(onFontSize).toHaveBeenCalledWith(26);
+    expect(onLineSpacing).toHaveBeenCalledWith(2);
+  });
+
+  it('chooses the text face', async () => {
+    const onFont = jest.fn();
+    const q = await show({ onFont });
+    await fireEvent.press(q.getByTestId('font-sans'));
+    expect(onFont).toHaveBeenCalledWith('sans');
   });
 });

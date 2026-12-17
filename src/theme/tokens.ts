@@ -115,7 +115,21 @@ export const readerSettings = {
   lineSpacing: [1.6, 1.8, 2.0],
   defaultFontSize: 18,
   defaultLineSpacing: 1.8,
+  /** Ready-made combinations of text size and line spacing (as in a Kindle's themes). */
+  presets: [
+    { key: 'compact', label: 'दाट', fontSize: 16, lineSpacing: 1.6 },
+    { key: 'standard', label: 'सामान्य', fontSize: 18, lineSpacing: 1.8 },
+    { key: 'large', label: 'मोठे', fontSize: 22, lineSpacing: 1.8 },
+    { key: 'lowVision', label: 'कमी दृष्टी', fontSize: 26, lineSpacing: 2.0 },
+  ],
 } as const;
+
+/** The two Devanagari faces already bundled with the app: a book serif and a plain sans. */
+export const readerFonts = {
+  serif: { label: 'पुस्तकी', family: fontFamily.serifRegular },
+  sans: { label: 'साधा', family: fontFamily.sansRegular },
+} as const;
+export type ReaderFontKey = keyof typeof readerFonts;
 
 /** Book paper for the reader. Text and muted text pass WCAG AA on each page colour (see tokens.test). */
 export interface Paper {

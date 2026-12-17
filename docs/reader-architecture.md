@@ -107,3 +107,19 @@ header at the top, and a bottom panel with "पान 2 / 3 · 67%", previous / 
 adjustable for TalkBack). The shrink is a transform on a wrapper outside the captured views, so page size and
 textures are unchanged; its scale and shift come from the measured bar heights. Neighbouring pages are not shown.
 The shrink and the scrubber's finger position (`locationX`) have only been exercised in tests, not on a phone.
+
+## Aa sheet (Kindle-style)
+
+`ReaderSettings` is a bottom sheet with three tabs, like a Kindle's Font / Layout / Themes:
+
+- **अक्षर (text):** text size (6 steps, buttons disable at the ends) and the text face (पुस्तकी serif or साधा sans, both
+  Noto Devanagari faces already bundled).
+- **मांडणी (layout):** पुस्तक / स्क्रोल, and line spacing (1.6, 1.8, 2.0).
+- **थीम (theme):** four presets that set text size and spacing together (दाट 16 / 1.6, सामान्य 18 / 1.8, मोठे 22 / 1.8,
+  कमी दृष्टी 26 / 2.0; the one in use is ticked), then the three paper colours.
+
+While the sheet is open it replaces the menu bars and the page grows back to full size, so the page above reflows live
+as you change a setting. The sheet is not modal to screen readers, because the page above is the preview. The text
+face is part of the texture key, so the curl never shows the old face. Not built: a brightness slider (screen
+brightness needs a new dependency, `expo-brightness`, and the phone's own brightness control already works) and a
+"More" tab (nothing to put in it). Not seen on a phone yet.

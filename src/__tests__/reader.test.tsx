@@ -95,6 +95,7 @@ describe('the reader is the modern text reader only', () => {
     const q = await openWithMenu();
     await fireEvent.press(q.getByTestId('reader-settings'));
     expect(q.getByTestId('font-larger')).toBeTruthy();
+    await fireEvent.press(q.getByTestId('tab-layout'));
     expect(q.getByTestId('spacing-more')).toBeTruthy();
     expect(q.getByTestId('layout-scroll')).toBeTruthy();
     expect(q.queryByTestId('mode-original')).toBeNull();
@@ -125,8 +126,12 @@ describe('text layout and settings', () => {
     expect(flat(text.props.style)).toMatchObject({ fontSize: 18, lineHeight: Math.round(18 * 1.8), textAlign: 'left' }); // justified text was clipped at line ends on a phone
     await fireEvent.press(q.getByTestId('reader-settings'));
     await fireEvent.press(q.getByTestId('font-larger'));
+    await fireEvent.press(q.getByTestId('tab-layout'));
     await fireEvent.press(q.getByTestId('spacing-more'));
     expect(flat(q.getAllByTestId('page-text')[0].props.style)).toMatchObject({ fontSize: 20, lineHeight: 40 });
+    await fireEvent.press(q.getByTestId('tab-font'));
+    await fireEvent.press(q.getByTestId('font-sans'));
+    expect(flat(q.getAllByTestId('page-text')[0].props.style).fontFamily).toBe('NotoSansDevanagari_400Regular');
     jest.useRealTimers();
   });
 
@@ -144,10 +149,11 @@ describe('text layout and settings', () => {
     const q = await openWithMenu();
     await fireEvent.press(q.getByTestId('reader-settings'));
     for (let i = 0; i < 8; i++) await fireEvent.press(q.getByTestId('font-larger'));
-    for (let i = 0; i < 4; i++) await fireEvent.press(q.getByTestId('spacing-more'));
     expect(q.getByTestId('font-larger').props.accessibilityState.disabled).toBe(true);
-    expect(q.getByTestId('spacing-more').props.accessibilityState.disabled).toBe(true);
     expect(q.getByTestId('font-smaller').props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(q.getByTestId('tab-layout'));
+    for (let i = 0; i < 4; i++) await fireEvent.press(q.getByTestId('spacing-more'));
+    expect(q.getByTestId('spacing-more').props.accessibilityState.disabled).toBe(true);
     expect(flat(q.getAllByTestId('page-text')[0].props.style)).toMatchObject({ fontSize: 26, lineHeight: 52 });
     jest.useRealTimers();
   });
@@ -224,6 +230,19 @@ describe('page scrubber in the menu', () => {
     expect(bar.props.accessibilityRole).toBe('adjustable');
     await fireEvent(bar, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
     expect(q.getAllByLabelText('आधुनिक मजकूर, पान 2').length).toBeGreaterThan(0);
+    jest.useRealTimers();
+  });
+});
+
+describe('the settings sheet and the bars', () => {
+  it('takes over from the menu bars while open, and gives them back when closed', async () => {
+    jest.useFakeTimers();
+    const q = await openWithMenu();
+    await fireEvent.press(q.getByTestId('reader-settings'));
+    expect(q.getByTestId('tab-font')).toBeTruthy();
+    expect(q.queryByTestId('page-scrubber')).toBeNull(); // the page above is fully visible
+    await fireEvent.press(q.getByTestId('reader-settings-close'));
+    expect(q.getByTestId('page-scrubber')).toBeTruthy();
     jest.useRealTimers();
   });
 });

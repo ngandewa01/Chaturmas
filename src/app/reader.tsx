@@ -12,7 +12,7 @@ import { PageLayout, ReaderSettings } from '@/components/ReaderSettings';
 import { BookPage, PageTurnView, toDevanagari, usePageTurn } from '@/components/BookPage';
 import { PageScrollView, usePageScroll } from '@/components/PageScroll';
 import { useAppTheme } from '@/theme/ThemeProvider';
-import { Paper, PaperKey, paperThemes, readerSettings } from '@/theme/tokens';
+import { Paper, PaperKey, ReaderFontKey, paperThemes, readerFonts, readerSettings } from '@/theme/tokens';
 import { useBookmarks } from '@/state/BookmarksProvider';
 import { PLACEHOLDER_NOTE } from '@/content/placeholders';
 import { PLACEHOLDER_MANIFEST } from '@/content/pageManifest';
@@ -30,13 +30,15 @@ export default function ReaderScreen() {
   const [paperKey, setPaperKey] = useState<PaperKey>(themeMode === 'dark' ? 'night' : 'cream');
   const [fontSize, setFontSize] = useState<number>(readerSettings.defaultFontSize);
   const [lineSpacing, setLineSpacing] = useState<number>(readerSettings.defaultLineSpacing);
+  const [fontKey, setFontKey] = useState<ReaderFontKey>('serif');
   const [showSettings, setShowSettings] = useState(false);
   // Kindle style: the book layout shows only the page and a one-line footer. A tap in the middle shows the menu.
   const [menu, setMenu] = useState(false);
   const paper = paperThemes[paperKey];
   const page = layout === 'book' ? turn.page : scroll.page;
   const isBook = layout === 'book';
-  const chrome = !isBook || menu; // the header, the settings and the page controls
+  const chrome = !isBook || menu;
+  const bars = chrome && !(isBook && showSettings); // the header and page controls; the sheet takes over from them so the page above is fully visible
   const closeMenu = () => {
     setMenu(false);
     setShowSettings(false);
@@ -92,7 +94,7 @@ export default function ReaderScreen() {
   // In the book layout a page is one screen and scrolls inside; in the scroll layout it grows with its text.
   const renderPage = (index: number, minHeight?: number) => (
     <BookPage paper={paper} runningHead={BOOK_TITLE} pageNumber={index + 1} minHeight={minHeight}>
-      <TextPage index={index} paper={paper} fontSize={fontSize} lineSpacing={lineSpacing} contained={minHeight === undefined} />
+      <TextPage index={index} paper={paper} fontSize={fontSize} lineSpacing={lineSpacing} fontKey={fontKey} contained={minHeight === undefined} />
     </BookPage>
   );
 
@@ -102,7 +104,7 @@ export default function ReaderScreen() {
         <View style={{ flex: 1, paddingHorizontal: isBook ? space.xs : space.md, paddingBottom: isBook ? 0 : space.xs, paddingTop: isBook ? space.xs : 0 }}>
           <CrossFade keyValue={layout}>
             {isBook ? (
-              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} />
+              <PageTurnView turn={turn} paper={paper.page} renderKey={`${paperKey}:${fontSize}:${lineSpacing}:${fontKey}`} renderPage={renderPage} onTapZone={onTapZone} shrink={menu && !showSettings ? { top: headerHeight, bottom: Math.max(0, footerHeight - STATUS_HEIGHT) } : null} />
             ) : (
               <PageScrollView scroll={scroll} count={PAGE_COUNT} renderPage={renderPage} topInset={headerHeight} />
             )}
@@ -126,7 +128,7 @@ export default function ReaderScreen() {
           </Pressable>
         ) : null}
 
-        {chrome ? (
+        {bars ? (
         <CollapsingBar
           bar={scroll.bar}
           onHeight={setHeaderHeight}
@@ -167,12 +169,14 @@ export default function ReaderScreen() {
             onFontSize={setFontSize}
             lineSpacing={lineSpacing}
             onLineSpacing={setLineSpacing}
+            fontKey={fontKey}
+            onFont={setFontKey}
             onClose={() => setShowSettings(false)}
           />
         ) : null}
       </View>
 
-      {chrome ? (
+      {bars ? (
         <View
           onLayout={(e) => isBook && setFooterHeight(e.nativeEvent.layout.height)}
           style={[isBook && styles.footerOverlay, { backgroundColor: colors.background, borderTopWidth: isBook ? StyleSheet.hairlineWidth : 0, borderTopColor: colors.border }]}
@@ -222,12 +226,14 @@ function TextPage({
   paper,
   fontSize,
   lineSpacing,
+  fontKey,
   contained,
 }: {
   index: number;
   paper: Paper;
   fontSize: number;
   lineSpacing: number;
+  fontKey: ReaderFontKey;
   contained: boolean;
 }) {
   const { space, colors } = useAppTheme();
@@ -272,7 +278,7 @@ function TextPage({
           testID="page-text"
           textBreakStrategy="highQuality"
           android_hyphenationFrequency="none"
-          style={{ fontSize, lineHeight, color: paper.text, textAlign: 'left' }}
+          style={{ fontFamily: readerFonts[fontKey].family, fontSize, lineHeight, color: paper.text, textAlign: 'left' }}
         >
           {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
         </AppText>
