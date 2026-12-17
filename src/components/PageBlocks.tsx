@@ -130,6 +130,10 @@ export function PageBlocks({ manifest, index, paper, fontSize, lineSpacing, font
         <AppText variant="caption" testID="test-label" style={{ color: paper.muted, marginTop: gap }}>
           {`${PLACEHOLDER_NOTE} · नमुना पान ${toDevanagari(index + 1)}`}
         </AppText>
+      ) : manifest.unreleased ? (
+        <AppText variant="caption" testID="preview-label" style={{ color: paper.muted, marginTop: gap }}>
+          {'पूर्वावलोकन · पुस्तकाशी पडताळणी बाकी'}
+        </AppText>
       ) : null}
     </>
   );

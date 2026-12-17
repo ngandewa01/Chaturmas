@@ -1,6 +1,6 @@
 import type { BookManifest, PageBlock, ManifestPage } from './pageManifest';
 import { BookSource, FlatBlock, flattenSource, textOf } from './bookSource';
-import { Issue, validateSource } from './validateSource';
+import { Issue, validateForRelease, validateSource } from './validateSource';
 
 /** A short, stable fingerprint of the text and its structure (FNV-1a, 32 bit, hex). Not a security hash. */
 export function contentHash(source: BookSource): string {
@@ -57,6 +57,7 @@ export function buildPageManifest(source: BookSource): BookManifest {
     source: flat.map((b) => b.id),
     replacedBy,
     isTestContent: source.isTestContent,
+    unreleased: validateForRelease(source).length > 0,
     revision: source.revision.number,
     sourceHash: contentHash(source),
   };

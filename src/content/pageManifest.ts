@@ -11,7 +11,7 @@
  */
 
 import { buildPageManifest } from './buildPages';
-import { TEST_SOURCE } from './testSource';
+import { chooseSource } from './activeSource';
 
 export type BlockKind = 'heading' | 'paragraph' | 'verse' | 'list' | 'note' | 'placeholder';
 
@@ -52,6 +52,8 @@ export interface BookManifest {
   replacedBy?: Record<string, string[]>;
   /** True when generated from a test source: the reader labels every page as test content. */
   isTestContent?: boolean;
+  /** True while the source would be refused by the release check (unreviewed pages, unconfirmed rights ...): the reader marks every page as a preview. */
+  unreleased?: boolean;
   /** The source revision and content fingerprint this was generated from. */
   revision?: number;
   sourceHash?: string;
@@ -112,5 +114,9 @@ export function validateManifest(m: BookManifest): string[] {
 
 export const pageIndexOf = (m: BookManifest, pageId: string) => m.pages.findIndex((p) => p.id === pageId);
 
-/** The pages the reader shows: generated from the book source. Until the licensed text exists that is the artificial test source. No book text. */
-export const BOOK_MANIFEST: BookManifest = buildPageManifest(TEST_SOURCE);
+/**
+ * The pages the reader shows, generated from a book source. By default that is the artificial test source. A preview
+ * build made with EXPO_PUBLIC_BOOK_SOURCE=real shows the real files in content/book instead (see realSource.ts); every
+ * page of it is marked as an unreviewed preview until the release check is clean.
+ */
+export const BOOK_MANIFEST: BookManifest = buildPageManifest(chooseSource(process.env.EXPO_PUBLIC_BOOK_SOURCE));

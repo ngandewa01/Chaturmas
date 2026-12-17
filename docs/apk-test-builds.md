@@ -289,3 +289,12 @@ Every row stays NOT TESTED until a person runs it on a phone.
 | 10 | Rapid taps; first page (no previous) and last page (no next) | NOT TESTED | |
 | 11 | Reduce Motion on: arrows swap at once, drag still works | NOT TESTED | |
 | 12 | Scroll layout: vertical scrolling and Aa sheet interaction | NOT TESTED | |
+
+## Preview builds of the real content files (M2.31)
+
+`EXPO_PUBLIC_BOOK_SOURCE=real scripts/apk-test-build.sh build` makes a test build whose reader shows the files in `content/book`
+(currently only the contents page, printed page ५) instead of the artificial test pages. Without the variable every build and every test
+uses the test source. In a preview build every page ends with "पूर्वावलोकन · पुस्तकाशी पडताळणी बाकी" because the text has not been verified
+against the book and `validateForRelease` still refuses it. A preview build is for checking only: never a release. Bookmarks and the saved
+position made on the test pages are kept but hidden (their pages do not exist in the real source), and the reader starts on the real page.
+Each new chapter file must be imported in `src/content/realSource.ts`.
