@@ -156,7 +156,7 @@ const INK_OVERHANG = 8;
 
 /**
  * One page, built from its manifest blocks: a small ornament and the chapter heading on the first page of
- * a chapter, then justified serif Marathi text. The blocks are placeholders, so each page says so and names
+ * a chapter, then left-aligned serif Marathi text. The blocks are placeholders, so each page says so and names
  * itself; no book text exists yet.
  */
 function TextPage({
@@ -208,13 +208,13 @@ function TextPage({
             </AppText>
           </>
         ) : null}
-        {/* Devanagari: highQuality balances the lines of justified text, and there is no hyphenation in Marathi. */}
+        {/* Devanagari: highQuality balances the lines and there is no hyphenation in Marathi. Left aligned, not justified: on a phone, Android's justification clipped the last letter of full lines (seen at size 18). */}
         <AppText
           variant="readerBody"
           testID="page-text"
           textBreakStrategy="highQuality"
           android_hyphenationFrequency="none"
-          style={{ fontSize, lineHeight, color: paper.text, textAlign: 'justify' }}
+          style={{ fontSize, lineHeight, color: paper.text, textAlign: 'left' }}
         >
           {'येथे परवानगी मिळालेला मूळ मजकूर दाखवला जाईल. सध्या हा केवळ नमुना आहे; कोणताही धार्मिक मजकूर अद्याप जोडलेला नाही.'}
         </AppText>

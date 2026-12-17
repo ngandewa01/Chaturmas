@@ -114,7 +114,7 @@ describe('text layout and settings', () => {
     const text = q.getAllByTestId('page-text')[0];
     expect(text.props.textBreakStrategy).toBe('highQuality');
     expect(text.props.android_hyphenationFrequency).toBe('none');
-    expect(flat(text.props.style)).toMatchObject({ fontSize: 18, lineHeight: Math.round(18 * 1.8) });
+    expect(flat(text.props.style)).toMatchObject({ fontSize: 18, lineHeight: Math.round(18 * 1.8), textAlign: 'left' }); // justified text was clipped at line ends on a phone
     await fireEvent.press(q.getByTestId('reader-settings'));
     await fireEvent.press(q.getByTestId('font-larger'));
     await fireEvent.press(q.getByTestId('spacing-more'));
