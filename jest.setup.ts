@@ -66,3 +66,8 @@ jest.mock('react-native-worklets', () => ({
 jest.mock('@shopify/react-native-skia', () => {
   throw new Error('Skia is not available in unit tests');
 });
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);

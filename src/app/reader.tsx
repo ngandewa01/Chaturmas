@@ -13,19 +13,26 @@ import { BookPage, PageTurnView, usePageTurn } from '@/components/BookPage';
 import { PageScrollView, usePageScroll } from '@/components/PageScroll';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { Paper, PaperKey, ReaderFontKey, paperThemes, readerSettings } from '@/theme/tokens';
-import { useBookmarks } from '@/state/BookmarksProvider';
+import { BOOK_TITLE, useBookmarks } from '@/state/BookmarksProvider';
 import { PageBlocks } from '@/components/PageBlocks';
 import { BOOK_MANIFEST } from '@/content/pageManifest';
 
-const BOOK_TITLE = 'संपूर्ण चातुर्मास';
 const PAGE_COUNT = BOOK_MANIFEST.pages.length; // placeholder pages until the licensed text exists (M4)
 
 /** Reader: the book as printed pages of Unicode Marathi text, one page at a time or scrolling. */
 export default function ReaderScreen() {
+  const { ready, initialPage } = useBookmarks();
+  const { colors } = useAppTheme();
+  // Wait for the saved position (a moment at most) so the reader opens on the right page, not page 1 first.
+  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  return <ReaderBody initialPage={initialPage()} />; // only read when the body mounts
+}
+
+function ReaderBody({ initialPage }: { initialPage: number }) {
   const { space, colors, mode: themeMode } = useAppTheme();
-  const { isBookmarked, toggle } = useBookmarks();
+  const { isBookmarked, toggle, savePosition, flush } = useBookmarks();
   const [layout, setLayout] = useState<PageLayout>('book');
-  const turn = usePageTurn(PAGE_COUNT, { swipeEnabled: layout === 'book' });
+  const turn = usePageTurn(PAGE_COUNT, { swipeEnabled: layout === 'book', initialPage });
   const scroll = usePageScroll(PAGE_COUNT);
   const [paperKey, setPaperKey] = useState<PaperKey>(themeMode === 'dark' ? 'night' : 'cream');
   const [fontSize, setFontSize] = useState<number>(readerSettings.defaultFontSize);
@@ -82,6 +89,9 @@ export default function ReaderScreen() {
 
   // Bookmarks name the page by its stable id, never by its position.
   const bookmarkId = BOOK_MANIFEST.pages[page].id;
+  // The page a turn has landed on is the reading position (a turn in progress or cancelled never changes `page`).
+  useEffect(() => savePosition(bookmarkId), [bookmarkId, savePosition]);
+  useEffect(() => flush, [flush]); // leaving the reader saves at once
   const toggleSettings = () => setShowSettings((s) => !s);
   const bookmark = (
     <BookmarkButton

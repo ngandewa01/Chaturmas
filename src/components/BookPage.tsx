@@ -126,10 +126,11 @@ export function shouldCommit(dir: 1 | -1, p: number, velocityX: number) {
  * velocity: forward if dragged past halfway or flicked, otherwise back. The arrows animate
  * the same turn. Reduced motion keeps dragging (direct manipulation) but taps swap instantly.
  */
-export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabled?: boolean } = {}) {
+export function usePageTurn(count: number, { swipeEnabled = true, initialPage = 0 }: { swipeEnabled?: boolean; initialPage?: number } = {}) {
   const reduced = useReducedMotion();
-  const [page, setPage] = useState(0); // the page being read
-  const [base, setBase] = useState(0); // the page drawn underneath the moving leaf
+  const start = Math.max(0, Math.min(count - 1, Math.floor(initialPage) || 0));
+  const [page, setPage] = useState(start); // the page being read
+  const [base, setBase] = useState(start); // the page drawn underneath the moving leaf
   const [leaf, setLeaf] = useState<number | null>(null);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [size, setSize] = useState<PageSize>({ w: screenW, h: screenH }); // corrected on layout
@@ -140,9 +141,9 @@ export function usePageTurn(count: number, { swipeEnabled = true }: { swipeEnabl
   const dir = useSharedValue(0); // 1 forward, -1 back, PENDING direction not yet known, 0 no drag
   const width = useSharedValue(1);
   const busy = useSharedValue(false); // a settle animation is running
-  const canFwd = useSharedValue(count > 1);
-  const canBack = useSharedValue(false);
-  const target = useRef(0);
+  const canFwd = useSharedValue(start < count - 1);
+  const canBack = useSharedValue(start > 0);
+  const target = useRef(start);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {

@@ -1,9 +1,10 @@
 import React, { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import ReaderScreen from '@/app/reader';
 import { BookmarksProvider, useBookmarks } from '@/state/BookmarksProvider';
+import { ReaderRepo } from '@/persistence/readerStore';
 import { tapZone } from '@/components/BookPage';
 import { BOOK_MANIFEST } from '@/content/pageManifest';
 import { ThemeProvider } from '@/theme/ThemeProvider';
@@ -28,12 +29,19 @@ function Saved() {
   return null;
 }
 
-const open = () =>
-  render(
+/** A fresh in-memory store for each opened reader, so no test sees another's bookmarks. */
+const freshRepo = () => {
+  const mem = new Map<string, string>();
+  return new ReaderRepo({ getItem: async (k) => mem.get(k) ?? null, setItem: async (k, v) => void mem.set(k, v) }, BOOK_MANIFEST, 'main');
+};
+
+const open = async () => {
+  const repo = freshRepo();
+  const q = await render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <GestureHandlerRootView>
         <ThemeProvider initial="light">
-          <BookmarksProvider>
+          <BookmarksProvider repo={repo}>
             <Saved />
             <ReaderScreen />
           </BookmarksProvider>
@@ -41,6 +49,9 @@ const open = () =>
       </GestureHandlerRootView>
     </SafeAreaProvider>,
   );
+  await waitFor(() => expect(q.getByTestId('reader-menu-toggle')).toBeTruthy()); // the saved position has loaded
+  return q;
+};
 
 /** The book layout shows only the page until the middle of it is tapped (the status row is that tap for tests). */
 const openWithMenu = async () => {
