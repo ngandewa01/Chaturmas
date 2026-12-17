@@ -5,6 +5,7 @@ import { AppText } from '@/components/AppText';
 import { AppHeader, ScreenContainer, SectionHeader } from '@/components/Layout';
 import { ContentCard } from '@/components/Cards';
 import { ThemeSelector } from '@/components/Controls';
+import { buildLabel } from '@/utils/buildInfo';
 import { useAppTheme } from '@/theme/ThemeProvider';
 
 /** Profile and settings: theme, reading defaults, the ad-free offer, and accessibility notes. */
@@ -29,6 +30,12 @@ export default function ProfileScreen() {
             मजकूराचा आकार फोनच्या सेटिंग्जनुसार वाढेल. हालचाल कमी करण्याची सेटिंग असल्यास येथे आपोआप साधी हालचाल वापरली जाईल.
           </AppText>
         </View>
+
+        {buildLabel() !== '' && (
+          <AppText variant="caption" color="textSecondary" style={{ textAlign: 'center', marginTop: space.lg }} testID="build-version">
+            आवृत्ती {buildLabel()}
+          </AppText>
+        )}
       </ScrollView>
     </ScreenContainer>
   );
