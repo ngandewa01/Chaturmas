@@ -33,9 +33,10 @@ const turnEasing = Easing.bezier(0.77, 0, 0.175, 1);
 const PageEdgesContext = React.createContext(true);
 
 /** The stacked page edges on the fore-edge and bottom, drawn back to front: each sits a little further out than the one above it. */
-function PageEdges({ color }: { color: string }) {
+function PageEdges({ color, shadow }: { color: string; shadow?: string }) {
   return (
     <>
+      {shadow ? <View style={[styles.fixedShadow, { boxShadow: shadow }]} /> : null}
       {[EDGE, (EDGE * 2) / 3, EDGE / 3].map((offset) => (
         <View key={offset} style={[styles.edge, { top: offset / 2, right: EDGE - offset, bottom: EDGE - offset, backgroundColor: color }]} />
       ))}
@@ -78,7 +79,7 @@ export function BookPage({
             paddingLeft: space.xl,
             paddingRight: space.lg,
             // Drop shadow under the leaf, and an inset shade from the spine (left) edge.
-            boxShadow: `${drop}, inset 22px 0 24px -16px ${paper.gutter}`,
+            boxShadow: `${ownEdges ? `${drop}, ` : ''}inset 22px 0 24px -16px ${paper.gutter}`,
           },
         ]}
       >
@@ -310,6 +311,7 @@ export function PageTurnView({
   renderKey: string;
   renderPage: (index: number, minHeight?: number) => React.ReactNode;
 }) {
+  const { drop } = useAppTheme();
   const { count, width, height, base, leaf, size, setSize, p, grab, lean } = turn;
   const flat = useSharedValue(0);
   const key = `${size.w}x${size.h}:${paper}:${renderKey}`;
@@ -380,7 +382,7 @@ export function PageTurnView({
           setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
         }}
       >
-        {skia ? <PageEdges color={edgeColor} /> : null}
+        {skia ? <PageEdges color={edgeColor} shadow={drop} /> : null}
         {shown.map((index) => {
           const turning = index === leaf;
           const resting = index === base || turning;
@@ -422,6 +424,7 @@ const styles = StyleSheet.create({
   wrap: { flex: 1 },
   grow: { flexGrow: 1 },
   edge: { position: 'absolute', left: 0, borderTopRightRadius: 3, borderBottomRightRadius: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(60, 40, 20, 0.12)' },
+  fixedShadow: { position: 'absolute', left: 0, top: 0, right: EDGE, bottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   leaf: { marginRight: EDGE, marginBottom: EDGE, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   spine: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 },
   rule: { height: StyleSheet.hairlineWidth, opacity: 0.4, alignSelf: 'stretch' },
