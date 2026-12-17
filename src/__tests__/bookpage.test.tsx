@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text } from 'react-native';
+import { AccessibilityInfo, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { BookPage, PageTurnView, shouldCommit, turnProgress, toDevanagari, usePageTurn } from '@/components/BookPage';
@@ -248,5 +248,58 @@ describe('page fold geometry', () => {
     expect(foldShadow(0.5)).toBe(1);
     expect(foldShadow(1)).toBe(0);
     expect(foldReach(W, H)).toBeGreaterThanOrEqual(Math.hypot(W, H));
+  });
+});
+
+describe('rapid taps and boundaries', () => {
+  it('finishes a turn in progress before starting the next, never skipping or overshooting a page', async () => {
+    jest.useFakeTimers();
+    const q = await render(
+      <GestureHandlerRootView>
+        <ThemeProvider initial="light"><Harness /></ThemeProvider>
+      </GestureHandlerRootView>,
+    );
+    for (let i = 0; i < 6; i++) await fireEvent.press(q.getByTestId('next')); // far more taps than pages
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    expect(q.getByTestId('page').props.children).toBe('2'); // the last of the three pages, and no further
+    jest.useRealTimers();
+  });
+
+  it('does nothing when turning back from the first page or forward from the last', async () => {
+    jest.useFakeTimers();
+    const q = await render(
+      <GestureHandlerRootView>
+        <ThemeProvider initial="light"><Harness /></ThemeProvider>
+      </GestureHandlerRootView>,
+    );
+    await fireEvent.press(q.getByTestId('prev'));
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    expect(q.getByTestId('page').props.children).toBe('0');
+    jest.useRealTimers();
+  });
+});
+
+describe('reduced motion', () => {
+  it('swaps pages at once on a tap, with no leaf turning over the next page', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+    const q = await render(
+      <GestureHandlerRootView>
+        <ThemeProvider initial="light"><StubHarness /></ThemeProvider>
+      </GestureHandlerRootView>,
+    );
+    await act(async () => {
+      await Promise.resolve(); // the setting is read
+    });
+    await fireEvent.press(q.getByTestId('next'));
+    // No timers have run: with motion allowed this is still mid-turn (both pages drawn).
+    expect(q.getByText('1:top')).toBeTruthy();
+    expect(q.queryByTestId('stub0')).toBeNull();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 });

@@ -325,11 +325,21 @@ export function PageTurnView({
     if (node) nodes.current.set(index, node);
     else nodes.current.delete(index);
   };
+  // The images this view owns. Skia images hold pixel memory outside the JS heap, so they are disposed
+  // explicitly when replaced, abandoned mid-capture, or when the reader closes, not left to the garbage collector.
+  const owned = useRef<Record<number, SkImage>>({});
+  useEffect(() => () => {
+    for (const image of Object.values(owned.current)) image.dispose();
+    owned.current = {};
+  }, []);
   useEffect(() => {
     if (!skia || leaf !== null) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       const images: Record<number, SkImage> = {};
+      const discard = () => {
+        for (const image of Object.values(images)) image.dispose();
+      };
       for (const index of [base - 1, base, base + 1]) {
         const node = nodes.current.get(index);
         if (index < 0 || index >= count || !node) continue;
@@ -337,12 +347,19 @@ export function PageTurnView({
           const image = await skia.makeImageFromView({ current: node } as unknown as React.RefObject<null>);
           if (image) images[index] = image;
         } catch {
+          discard();
           setCaptureFailed(true); // capture is not available here: keep the layered curl
           return;
         }
-        if (cancelled) return;
+        if (cancelled) {
+          discard();
+          return;
+        }
       }
+      const previous = owned.current;
+      owned.current = images;
       setTextures({ key, images });
+      for (const image of Object.values(previous)) image.dispose();
     }, 250);
     return () => {
       cancelled = true;
