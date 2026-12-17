@@ -38,7 +38,7 @@ half4 main(float2 p) {
     if (lift > 0.0) {                      // the flap: paper past the roll, lying back over the page
       float2 srcF = p + n * (PI * R - 2.0 * s);
       if (inside(srcF)) {
-        float lit = 0.80 + 0.20 * (1.0 - exp(s / (R * 3.0)));
+        float lit = 0.86 + 0.08 * (1.0 - exp(s / (R * 3.0)));   // ends where the roll's shading begins, so there is no line between them
         half4 flap = underside(front.eval(srcF), lit, 0.0);
         float edge = min(min(srcF.x, size.x - srcF.x), min(srcF.y, size.y - srcF.y));
         flap = shade(flap, 0.90 + 0.10 * clamp(edge / 3.0, 0.0, 1.0));    // the paper's edge reads as a thin line
@@ -66,7 +66,7 @@ half4 main(float2 p) {
     float2 src2 = p + n * (R * t2 - s);
     if (inside(src2)) {
       float st = max(sin(t2), 0.0);
-      half4 top = underside(front.eval(src2), 0.62 + 0.38 * pow(st, 0.8), 0.24 * pow(st, 14.0));
+      half4 top = underside(front.eval(src2), 0.86 + 0.12 * st, 0.0);   // continuous with the flap; the outer silhouette is the only edge
       return over(top, lower);
     }
     return lower;

@@ -2,7 +2,7 @@
   "expo": {
     "name": "संपूर्ण चातुर्मास",
     "slug": "sampurn-chaturmas",
-    "version": "0.2.12",
+    "version": "0.2.13",
     "scheme": "sampurnchaturmas",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.example.sampurnchaturmas",
-      "versionCode": 13,
+      "versionCode": 14,
       "predictiveBackGestureEnabled": false
     },
     "web": {
