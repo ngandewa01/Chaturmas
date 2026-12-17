@@ -10,13 +10,19 @@
  * book. Until then the manifest describes placeholder pages only, with no book text in it.
  */
 
-export type BlockKind = 'heading' | 'paragraph' | 'verse' | 'placeholder';
+import { buildPageManifest } from './buildPages';
+import { TEST_SOURCE } from './testSource';
+
+export type BlockKind = 'heading' | 'paragraph' | 'verse' | 'list' | 'note' | 'placeholder';
 
 export interface PageBlock {
   id: string;
   kind: BlockKind;
   /** Unicode text (Marathi/Sanskrit Devanagari). Absent for placeholders. */
   text?: string;
+  /** For a verse or a list: its lines or items, as the book has them. */
+  lines?: string[];
+  ordered?: boolean;
 }
 
 export interface Chapter {
@@ -40,6 +46,11 @@ export interface BookManifest {
   blocks: Record<string, PageBlock>;
   /** Every block of the authored text, in order. Pages must cover it exactly once. */
   source: string[];
+  /** Old page id -> the page that replaced it, so bookmarks made on an earlier revision still land. */
+  aliases?: Record<string, string>;
+  /** The source revision and content fingerprint this was generated from. */
+  revision?: number;
+  sourceHash?: string;
 }
 
 /**
@@ -97,19 +108,5 @@ export function validateManifest(m: BookManifest): string[] {
 
 export const pageIndexOf = (m: BookManifest, pageId: string) => m.pages.findIndex((p) => p.id === pageId);
 
-/** Placeholder pages for the single book until the licensed text exists. No book text. */
-export const PLACEHOLDER_MANIFEST: BookManifest = {
-  bookId: 'main',
-  chapters: [{ id: 'main.c01', title: 'विभाग — लवकरच' }],
-  pages: [
-    { id: 'main.p001', chapterId: 'main.c01', blocks: ['main.b001'] },
-    { id: 'main.p002', chapterId: 'main.c01', blocks: ['main.b002'] },
-    { id: 'main.p003', chapterId: 'main.c01', blocks: ['main.b003'] },
-  ],
-  blocks: {
-    'main.b001': { id: 'main.b001', kind: 'placeholder' },
-    'main.b002': { id: 'main.b002', kind: 'placeholder' },
-    'main.b003': { id: 'main.b003', kind: 'placeholder' },
-  },
-  source: ['main.b001', 'main.b002', 'main.b003'],
-};
+/** Placeholder pages for the single book until the licensed text exists. Generated from the test source. No book text. */
+export const PLACEHOLDER_MANIFEST: BookManifest = buildPageManifest(TEST_SOURCE);
