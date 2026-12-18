@@ -125,6 +125,11 @@ export interface SourceChapter {
   /** Number as printed, if the book numbers its chapters. Must ascend through the book when present. */
   number?: number;
   pageStart?: PageStart;
+  /**
+   * 'index' marks the printed contents of the book. Its sections and contents entries become the app's index screen and
+   * never a reader page. An index chapter holds only contents tables; a contents table can only be in an index chapter.
+   */
+  matter?: 'index';
   /** Blocks before the first section. */
   blocks: SourceBlock[];
   sections: Section[];
@@ -148,6 +153,9 @@ export type FlatBlock =
   | { id: string; kind: 'heading'; text: string; chapterId: string; level: number; pageStart?: PageStart; allowRepeat?: boolean }
   | { id: string; kind: Exclude<SourceBlock['kind'], 'placeholder'>; text?: string; lines?: string[]; ordered?: boolean; entries?: ContentsEntry[]; chapterId: string; pageStart?: PageStart; allowRepeat?: boolean }
   | { id: string; kind: 'placeholder'; chapterId: string; pageStart?: PageStart; allowRepeat?: boolean };
+
+/** Chapter ids that are the printed index (see SourceChapter.matter). */
+export const indexChapterIds = (source: BookSource) => new Set(source.chapters.filter((c) => c.matter === 'index').map((c) => c.id));
 
 /** The id of the heading block made from a chapter or section title. */
 export const headingId = (id: string) => `${id}.h`;

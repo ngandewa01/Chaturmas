@@ -1,7 +1,7 @@
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { cleanup, render, waitFor } from '@testing-library/react-native';
 import ReaderScreen from '@/app/reader';
 import { BookmarksProvider } from '@/state/BookmarksProvider';
 import { ReaderRepo } from '@/persistence/readerStore';
@@ -14,7 +14,7 @@ jest.mock('@expo/vector-icons', () => {
   return { Ionicons: (props: { name: string }) => <RNText>{props.name}</RNText> };
 });
 jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() }, useLocalSearchParams: () => ({}) }));
-// The reader as a preview build shows it: the one real page, instead of the artificial test pages.
+// The reader as a preview build shows it: the real files, which have no book pages yet (only the printed index).
 jest.mock('@/content/pageManifest', () => {
   const actual = jest.requireActual('@/content/pageManifest');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -28,8 +28,8 @@ afterEach(async () => {
   await cleanup();
 });
 
-it('opens a one-page book on that page, with the menu, bookmark and disabled page buttons working', async () => {
-  expect(BOOK_MANIFEST.pages).toHaveLength(1);
+it('shows that the book has no pages yet, instead of a blank reader: the printed index is not a reader page', async () => {
+  expect(BOOK_MANIFEST.pages).toHaveLength(0);
   const mem = new Map<string, string>();
   const repo = new ReaderRepo({ getItem: async (k) => mem.get(k) ?? null, setItem: async (k, v) => void mem.set(k, v) }, BOOK_MANIFEST, 'main');
   const q = await render(
@@ -43,13 +43,7 @@ it('opens a one-page book on that page, with the menu, bookmark and disabled pag
       </GestureHandlerRootView>
     </SafeAreaProvider>,
   );
-  await waitFor(() => expect(q.getByTestId('reader-menu-toggle')).toBeTruthy());
-  expect(q.getAllByText('अनुक्रमणिका').length).toBeGreaterThan(0);
-  expect(q.getByTestId('preview-label')).toBeTruthy();
-  await fireEvent.press(q.getByTestId('reader-menu-toggle'));
-  expect(q.getByText('पान 1 / 1')).toBeTruthy();
-  expect(q.getByTestId('prev-page').props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
-  expect(q.getByTestId('next-page').props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
-  await fireEvent.press(q.getByLabelText('पान 1 जोडा'));
-  expect(repo.isBookmarked('main.fm.p5')).toBe(true);
+  await waitFor(() => expect(q.getByText('पुस्तकाची पाने अजून जोडलेली नाहीत')).toBeTruthy());
+  expect(q.queryByText('अनुक्रमणिका')).toBeNull();
+  expect(q.queryByTestId('reader-menu-toggle')).toBeNull();
 });

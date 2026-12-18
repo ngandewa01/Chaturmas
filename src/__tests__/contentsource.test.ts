@@ -263,8 +263,14 @@ describe('printed page labels in two sequences', () => {
 describe('a printed contents table', () => {
   const withContents = (entries: { title: string; page?: string }[]) => {
     const s = make();
-    s.chapters[0].blocks.push({ id: 'tst.bc', kind: 'contents', entries });
-    s.chapters[0].pageStart!.expectedBlocks = (s.chapters[0].pageStart!.expectedBlocks ?? 0) + 1;
+    s.chapters.push({
+      id: 'tst.ix',
+      title: 'चाचणी अनुक्रमणिका',
+      matter: 'index',
+      pageStart: { id: 'tst.pix', label: '(१)', expectedBlocks: 3 },
+      blocks: [],
+      sections: [{ id: 'tst.ix.s', title: 'चाचणी भाग अनुक्रम', blocks: [{ id: 'tst.bc', kind: 'contents', entries }], sections: [] }],
+    });
     return s;
   };
   it('accepts entries with ascending printed pages, and entries with no page of their own', () => {
@@ -276,9 +282,26 @@ describe('a printed contents table', () => {
     expect(codes(validateSource(withContents([{ title: 'चाचणी', page: 'दहा' }])))).toContain('bad-text');
     expect(codes(validateSource(withContents([{ title: 'चाचणी एक', page: '११०' }, { title: 'चाचणी दोन', page: '१०१' }])))).toContain('bad-order');
   });
-  it('is carried into the generated page with its entries', () => {
-    const m = buildPageManifest(withContents([{ title: 'चाचणी एक', page: '१' }]));
-    expect(m.blocks['tst.bc']).toEqual({ id: 'tst.bc', kind: 'contents', entries: [{ title: 'चाचणी एक', page: '१' }] });
+  it('keeps the index and the book text apart: a contents table only in an index chapter, and only contents tables there', () => {
+    const inBody = make();
+    inBody.chapters[0].blocks.push({ id: 'tst.bc', kind: 'contents', entries: [{ title: 'चाचणी', page: '१' }] });
+    inBody.chapters[0].pageStart!.expectedBlocks = (inBody.chapters[0].pageStart!.expectedBlocks ?? 0) + 1;
+    expect(codes(validateSource(inBody))).toEqual(['index-structure']);
+    const text = withContents([{ title: 'चाचणी', page: '१' }]);
+    text.chapters[2].sections[0].blocks.push({ id: 'tst.bp', kind: 'paragraph', text: 'चाचणी मजकूर.' });
+    expect(codes(validateSource(text))).toContain('index-structure');
+  });
+  it('is not a reader page: the pages are the book text only, and the entries are kept as nested index nodes', () => {
+    const before = buildPageManifest(make());
+    const m = buildPageManifest(withContents([{ title: 'चाचणी एक', page: '१' }, { title: 'चाचणी दोन' }]));
+    expect(m.pages.map((p) => p.id)).toEqual(before.pages.map((p) => p.id));
+    expect(m.chapters.map((c) => c.id)).toEqual(before.chapters.map((c) => c.id));
+    expect(m.source).toEqual(before.source);
+    expect(validateManifest(m)).toEqual([]);
+    expect(m.index).toEqual([
+      { id: 'tst.ix.s', title: 'चाचणी भाग अनुक्रम', children: [{ id: 'tst.bc#0', title: 'चाचणी एक', page: '१' }, { id: 'tst.bc#1', title: 'चाचणी दोन' }] },
+    ]);
+    expect(before.index).toBeUndefined();
   });
 });
 

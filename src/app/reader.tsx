@@ -4,7 +4,7 @@ import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components/AppText';
-import { AppHeader, ScreenContainer } from '@/components/Layout';
+import { AppHeader, EmptyState, ScreenContainer } from '@/components/Layout';
 import { BookmarkButton, PageScrubber, ReadingProgress } from '@/components/Controls';
 import { IconButton } from '@/components/Buttons';
 import { CrossFade } from '@/components/Motion';
@@ -28,8 +28,19 @@ export default function ReaderScreen() {
   // Wait for the saved position (a moment at most) so the reader opens on the right page, not page 1 first.
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   // A bookmark opens its own page (`?page=<stable page id>`); otherwise the saved reading position. Only read when the body mounts.
+  if (PAGE_COUNT === 0) return <NoPages />;
   const at = BOOK_MANIFEST.pages.findIndex((p) => p.id === wanted);
   return <ReaderBody initialPage={at >= 0 ? at : initialPage()} />;
+}
+
+/** The book has no pages in the app yet (only its printed index so far): say so instead of showing a blank reader. */
+function NoPages() {
+  return (
+    <ScreenContainer>
+      <AppHeader title="वाचन" onBack={() => router.back()} backLabel="मागे जा" />
+      <EmptyState title="पुस्तकाची पाने अजून जोडलेली नाहीत" message="अनुक्रमणिका पाहण्यासाठी मागे जा." icon="book-outline" />
+    </ScreenContainer>
+  );
 }
 
 function ReaderBody({ initialPage }: { initialPage: number }) {

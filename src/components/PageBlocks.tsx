@@ -84,18 +84,6 @@ export function PageBlocks({ manifest, index, paper, fontSize, lineSpacing, font
             ))}
           </View>
         );
-      case 'contents':
-        // A printed contents table: the title on the left, its page number on the right.
-        return (
-          <View key={block.id} testID={`block-${block.id}`} style={{ marginTop: margin, gap: Math.round(lineHeight * 0.1) }}>
-            {(block.entries ?? []).map((e, n) => (
-              <View key={n} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-                <AppText variant="readerBody" {...textProps} style={[body, { flex: 1 }]}>{e.title}</AppText>
-                <AppText variant="readerBody" {...textProps} style={[body, { marginLeft: space.sm, minWidth: Math.round(fontSize * 2.4), textAlign: 'right' }]}>{e.page ?? ''}</AppText>
-              </View>
-            ))}
-          </View>
-        );
       case 'verse':
         return (
           <View key={block.id} testID={`block-${block.id}`} style={{ marginTop: margin, borderLeftWidth: 2, borderLeftColor: colors.accent, paddingLeft: space.md }}>

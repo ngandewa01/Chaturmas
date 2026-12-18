@@ -242,6 +242,12 @@ export class ReaderRepo {
     return i < 0 ? 0 : i;
   }
 
+  /** The saved reading position as a page id, or null when none is saved (or its page is gone). */
+  positionPageId(): string | null {
+    const id = this.book.position?.pageId;
+    return id && this.valid(id) ? id : null;
+  }
+
   /** Remembers the page the reader landed on. Saved after a short pause, so rapid turns write once. */
   setPosition(pageId: string) {
     if (!this.loaded || !this.valid(pageId) || this.book.position?.pageId === pageId) return;

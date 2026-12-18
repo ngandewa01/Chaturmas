@@ -1,4 +1,4 @@
-import { BookSource, FlatBlock, SCHEMA_VERSION, flattenSource, textOf } from './bookSource';
+import { BookSource, FlatBlock, SCHEMA_VERSION, flattenSource, indexChapterIds, textOf } from './bookSource';
 
 export interface Issue {
   code: string;
@@ -126,6 +126,16 @@ export function validateSource(source: BookSource): Issue[] {
     if (b.kind === 'note' && (!b.approvedBy?.trim() || !DATE.test(b.approvedOn ?? ''))) {
       add('unapproved-note', b.id, 'an editorial note needs approvedBy and approvedOn (YYYY-MM-DD)');
     }
+  }
+
+  // The printed index and the book's text are kept apart: an index chapter holds only contents tables, and a contents table
+  // belongs only in an index chapter.
+  const indexIds = indexChapterIds(source);
+  for (const b of flat) {
+    if (b.kind === 'heading') continue;
+    const inIndex = indexIds.has(b.chapterId);
+    if (inIndex && b.kind !== 'contents') add('index-structure', b.id, `an index chapter can only hold contents tables, not ${b.kind}`);
+    if (!inIndex && b.kind === 'contents') add('index-structure', b.id, 'a contents table can only be in a chapter marked matter "index"');
   }
 
   // Page mapping.

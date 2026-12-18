@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { AppText } from '@/components/AppText';
 import { ScreenContainer } from '@/components/Layout';
 import { BookCover } from '@/components/Cards';
-import { PrimaryButton } from '@/components/Buttons';
+import { PrimaryButton, SecondaryButton } from '@/components/Buttons';
 import { ReadingProgress } from '@/components/Controls';
 import { Reveal } from '@/components/Motion';
 import { useAppTheme } from '@/theme/ThemeProvider';
@@ -40,6 +40,7 @@ export default function LibraryScreen() {
               icon="book-outline"
               onPress={() => router.push('/reader')}
             />
+            <SecondaryButton label="अनुक्रमणिका" icon="list-outline" onPress={() => router.push('/toc')} testID="library-index" />
           </View>
         </Reveal>
 

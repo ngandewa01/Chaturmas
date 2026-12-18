@@ -21,6 +21,8 @@ interface BookmarksValue {
   toggle: (bookmark: Bookmark) => void;
   /** Page index to open the reader on (first page when nothing valid is saved). */
   initialPage: () => number;
+  /** The saved reading position as a stable page id; null when the reader has not saved one. Read it when needed (it is not state). */
+  savedPage: () => string | null;
   savePosition: (pageId: string) => void;
   flush: () => void;
 }
@@ -71,12 +73,13 @@ export function BookmarksProvider({ children, repo: given }: { children: React.R
   const isBookmarked = useCallback((id: string) => bookmarks.some((b) => b.id === id), [bookmarks]);
   const toggle = useCallback((bookmark: Bookmark) => void repo.toggleBookmark(bookmark.id), [repo]);
   const initialPage = useCallback(() => repo.initialPage(), [repo]);
+  const savedPage = useCallback(() => repo.positionPageId(), [repo]);
   const savePosition = useCallback((id: string) => repo.setPosition(id), [repo]);
   const flush = useCallback(() => void repo.flush(), [repo]);
 
   const value = useMemo(
-    () => ({ bookmarks, unresolvedCount, ready, isBookmarked, toggle, initialPage, savePosition, flush }),
-    [bookmarks, unresolvedCount, ready, isBookmarked, toggle, initialPage, savePosition, flush],
+    () => ({ bookmarks, unresolvedCount, ready, isBookmarked, toggle, initialPage, savedPage, savePosition, flush }),
+    [bookmarks, unresolvedCount, ready, isBookmarked, toggle, initialPage, savedPage, savePosition, flush],
   );
   return <BookmarksContext.Provider value={value}>{children}</BookmarksContext.Provider>;
 }

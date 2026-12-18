@@ -133,11 +133,21 @@ chapter headings and the blocks of each page come from there. Nothing in the rea
 sentence. Test content is labelled on every page ("नमुना पान N") while `isTestContent` is set.
 
 
-## The printed contents (M2.31)
+## The printed index (M2.31)
 
-A printed contents table is a `contents` block: entries of `{ title, page? }` exactly as printed, `page` left out when the book gives an entry
-no number of its own. It is data, not a list of the app's pages. `validateSource` refuses empty entries, a page that is not a number and page
-numbers that go backwards (a misread digit usually does that). The page of the book that prints the contents is an ordinary page; the
-app also builds each section's list from the entries (`src/content/contents.ts`): स्तोत्रे व आरत्या shows them as a table, and an entry opens
-the reader at the page whose printed label equals its number, once such a page exists (otherwise it is dimmed). Printed labels can form two
-sequences: bracketed front-matter labels such as "(५)" and the body's plain numbers; each ascends on its own and they never match each other.
+The printed contents is the book's **index**: a screen of its own (`/toc`, अनुक्रमणिका), never a reader page.
+
+- **Source.** A chapter marked `"matter": "index"` holds only `contents` blocks (entries of `{ title, page? }`, as printed; `page` left out
+  when the book gives an entry no number). Its sections nest as the source nests them: that nesting, and only that, is the index hierarchy.
+  It is never guessed from the indentation of the printed page. `validateSource` refuses a contents table outside an index chapter, anything
+  else inside one (`index-structure`), empty entries, a page that is not a number, and page numbers that go backwards.
+- **Manifest.** `buildPageManifest` leaves index chapters out of `pages`, `chapters` and `source`, so the reader shows book text only, and
+  puts them in `manifest.index` (`IndexNode[]`: `{ id, title, page?, children? }`; an entry's id is `<contents block id>#<position>`).
+  There is no second content source: the index is derived from the same files and the same manifest.
+- **Opening.** `resolveIndex` (`src/content/bookIndex.ts`) gives an entry the stable id of the page whose printed label equals its page. A
+  page that is not in the app, or a label carried by more than one page, leaves the entry *pending* (shown, not openable). Nothing is guessed.
+- **Label sequences.** Bracketed front-matter labels such as "(५)" and the body's plain numbers are two sequences; each ascends on its own.
+- **Design fixture.** `src/content/indexFixture.ts` holds invented, `[नमुना]`-marked entries for design and tests only. A normal build never reads
+  it; `EXPO_PUBLIC_INDEX_FIXTURE=1` shows it behind a banner saying it is not the book's index.
+
+See `docs/M2.31-index-screen.md` for the screen.

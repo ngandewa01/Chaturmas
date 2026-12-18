@@ -13,7 +13,7 @@
 import { buildPageManifest } from './buildPages';
 import { chooseSource } from './activeSource';
 
-export type BlockKind = 'heading' | 'paragraph' | 'verse' | 'list' | 'note' | 'contents' | 'placeholder';
+export type BlockKind = 'heading' | 'paragraph' | 'verse' | 'list' | 'note' | 'placeholder';
 
 export interface PageBlock {
   id: string;
@@ -23,8 +23,6 @@ export interface PageBlock {
   /** For a verse or a list: its lines or items, as the book has them. */
   lines?: string[];
   ordered?: boolean;
-  /** For a contents table: its entries, title and printed page, as the book has them. */
-  entries?: { title: string; page?: string }[];
   /** For a heading: 1 a chapter, 2 a section, 3 a sub-section, and so on. */
   level?: number;
 }
@@ -32,6 +30,20 @@ export interface PageBlock {
 export interface Chapter {
   id: string;
   title: string;
+}
+
+/**
+ * One line of the book's printed index. `children` is present only where the source nests it: a section of the source
+ * becomes a node with children, a contents entry becomes a node without. The hierarchy is the source's own structure,
+ * never guessed from how the printed page is indented.
+ */
+export interface IndexNode {
+  /** Stable: a section's id, or `<contents block id>#<position>` for an entry. */
+  id: string;
+  title: string;
+  /** The page number as printed, when the book gives the entry one. */
+  page?: string;
+  children?: IndexNode[];
 }
 
 export interface ManifestPage {
@@ -47,6 +59,8 @@ export interface ManifestPage {
 export interface BookManifest {
   bookId: string;
   chapters: Chapter[];
+  /** The printed index, kept apart from the pages: it is a screen of its own and never a reader page. See bookIndex.ts. */
+  index?: IndexNode[];
   /** In reading order; the order here is the page order. */
   pages: ManifestPage[];
   blocks: Record<string, PageBlock>;

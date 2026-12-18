@@ -1,5 +1,5 @@
-import type { BookManifest, PageBlock, ManifestPage } from './pageManifest';
-import { BookSource, FlatBlock, flattenSource, textOf } from './bookSource';
+import type { BookManifest, PageBlock, ManifestPage, IndexNode } from './pageManifest';
+import { BookSource, FlatBlock, Section, SourceBlock, flattenSource, indexChapterIds, textOf } from './bookSource';
 import { Issue, validateForRelease, validateSource } from './validateSource';
 
 /** A short, stable fingerprint of the text and its structure (FNV-1a, 32 bit, hex). Not a security hash. */
@@ -36,7 +36,8 @@ export class SourceInvalid extends Error {
 export function buildPageManifest(source: BookSource): BookManifest {
   const issues = validateSource(source);
   if (issues.length > 0) throw new SourceInvalid(issues);
-  const flat = flattenSource(source);
+  const indexIds = indexChapterIds(source);
+  const flat = flattenSource(source).filter((b) => !indexIds.has(b.chapterId)); // the reader gets the book's text only
 
   const blocks: Record<string, PageBlock> = {};
   const pages: ManifestPage[] = [];
@@ -51,8 +52,9 @@ export function buildPageManifest(source: BookSource): BookManifest {
   }
   return {
     bookId: source.bookId,
-    chapters: source.chapters.map((c) => ({ id: c.id, title: c.title })),
+    chapters: source.chapters.filter((c) => c.matter !== 'index').map((c) => ({ id: c.id, title: c.title })),
     pages,
+    ...(indexIds.size > 0 ? { index: buildIndex(source) } : {}),
     blocks,
     source: flat.map((b) => b.id),
     replacedBy,
@@ -63,11 +65,19 @@ export function buildPageManifest(source: BookSource): BookManifest {
   };
 }
 
+/** The printed index: the sections and contents tables of the index chapters, nested as the source nests them. */
+function buildIndex(source: BookSource): IndexNode[] {
+  const entries = (blocks: SourceBlock[]): IndexNode[] =>
+    blocks.flatMap((b) => (b.kind === 'contents' ? b.entries.map((e, i) => ({ id: `${b.id}#${i}`, title: e.title, ...(e.page ? { page: e.page } : {}) })) : []));
+  const section = (s: Section): IndexNode => ({ id: s.id, title: s.title, children: [...entries(s.blocks), ...s.sections.map(section)] });
+  return source.chapters.filter((c) => c.matter === 'index').flatMap((c) => [...entries(c.blocks), ...c.sections.map(section)]);
+}
+
 function toPageBlock(b: FlatBlock): PageBlock {
   if (b.kind === 'placeholder') return { id: b.id, kind: 'placeholder' };
   if (b.kind === 'heading') return { id: b.id, kind: 'heading', text: b.text, level: b.level };
   if (b.kind === 'list') return { id: b.id, kind: 'list', lines: b.lines, ordered: b.ordered };
   if (b.kind === 'verse') return { id: b.id, kind: 'verse', lines: b.lines };
-  if (b.kind === 'contents') return { id: b.id, kind: 'contents', entries: b.entries };
+  if (b.kind === 'contents') throw new Error(`contents block ${b.id} reached a reader page`); // validateSource forbids it
   return { id: b.id, kind: b.kind, text: b.text };
 }
