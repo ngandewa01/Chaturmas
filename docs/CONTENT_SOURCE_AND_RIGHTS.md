@@ -96,15 +96,15 @@ See `docs/content-ingestion-workflow.md` for the process once these are supplied
 
 | # | Item | Printed page | Copy used | Received on | Status |
 |---|---|---|---|---|---|
-| 1 | One photograph of the contents page ("अनुक्रमणिका"), a page of the physical book, taken at an angle | printed (५) | PENDING (which copy and whose) | 2026-12-17, from the owner | **Transcribed, not reviewed.** `content/book/chapters/main.fm.json` (front matter: heading, "भाग पहिला", "स्तोत्रे", one list of 46 entries). The photo is a working copy held outside this repository and is not shown in the app. No page is marked `verified`, so `validateForRelease` still refuses it |
+| 1 | One photograph of the contents page ("अनुक्रमणिका"), a page of the physical book, taken at an angle | printed (५) | PENDING (which copy and whose) | 2026-12-17, from the owner | **Transcribed, not reviewed.** `content/book/chapters/main.fm.json` (front matter, printed label "(५)": heading, "भाग पहिला", "स्तोत्रे", one contents table of 46 entries, title and page each). The photo is a working copy held outside this repository and is not shown in the app. No page is marked `verified`, so `validateForRelease` still refuses it |
 
 Transcription notes (what a reviewer must check against the physical page, not the photo):
 - Layout: two columns of 23 entries each. Page numbers for the left column sit in a middle column, and for the right column at the far
   right. In the top rows of the left column the titles sit one line lower than their numbers; they were paired by order (seven
   numbers, seven titles). The right column begins at the page after the left column ends (११७, then ११८), so it was read as one list in
   that order.
-- Entry format: each entry is stored as `title — page`. The dash is the app's convention, not printed. "अकरावा अध्याय" has no page number
-  of its own in the book and follows "श्रीशिवलीलामृत:", so it has none here.
+- Entry format: each entry is `{ title, page }`, the page as printed. "अकरावा अध्याय" has no page number of its own in the book and
+  follows "श्रीशिवलीलामृत:", so it has none here. The page's own number is printed in brackets, "(५)", so it is kept as "(५)", apart from the body's page 5.
 - The photo is angled; digits were checked on enlarged crops. Least certain: both "श्रीमहालक्ष्मीअष्टक" and "श्री महालक्ष्मीकवच" read as
   १२८; every other number needs the same page-by-page check.
 - Kept exactly as printed, including unusual spellings ("सहस्त्रनाम", "शन्यष्टक", "श्रीहनुमान चालिसा"), the mixed use of "श्री" with and

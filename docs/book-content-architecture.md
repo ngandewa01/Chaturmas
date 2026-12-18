@@ -42,7 +42,7 @@ BookSource
  ├─ revision             { number ≥ 1, date, note }
  └─ chapters[]           SourceChapter { id, title, number?, pageStart?, blocks[], sections[] }
         └─ sections[]    Section { id, title, pageStart?, blocks[], sections[] }   (nested as deep as needed)
-              └─ blocks[]   paragraph { text } | list { ordered, items[] } | verse { lines[] }
+              └─ blocks[]   paragraph { text } | list { ordered, items[] } | verse { lines[] } | contents { entries[{ title, page? }] }
                             | note { text, approvedBy, approvedOn } | placeholder (test only)
 ```
 
@@ -131,3 +131,13 @@ later), so this is not yet wired to a stored list; it is tested and ready for wh
 The reader reads **only the generated manifest** (`BOOK_MANIFEST`): its page count, the page ids it bookmarks, the
 chapter headings and the blocks of each page come from there. Nothing in the reader names a chapter, a page or a
 sentence. Test content is labelled on every page ("नमुना पान N") while `isTestContent` is set.
+
+
+## The printed contents (M2.31)
+
+A printed contents table is a `contents` block: entries of `{ title, page? }` exactly as printed, `page` left out when the book gives an entry
+no number of its own. It is data, not a list of the app's pages. `validateSource` refuses empty entries, a page that is not a number and page
+numbers that go backwards (a misread digit usually does that). The page of the book that prints the contents is an ordinary page; the
+app also builds each section's list from the entries (`src/content/contents.ts`): स्तोत्रे व आरत्या shows them as a table, and an entry opens
+the reader at the page whose printed label equals its number, once such a page exists (otherwise it is dimmed). Printed labels can form two
+sequences: bracketed front-matter labels such as "(५)" and the body's plain numbers; each ascends on its own and they never match each other.

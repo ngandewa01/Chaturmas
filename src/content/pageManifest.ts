@@ -13,7 +13,7 @@
 import { buildPageManifest } from './buildPages';
 import { chooseSource } from './activeSource';
 
-export type BlockKind = 'heading' | 'paragraph' | 'verse' | 'list' | 'note' | 'placeholder';
+export type BlockKind = 'heading' | 'paragraph' | 'verse' | 'list' | 'note' | 'contents' | 'placeholder';
 
 export interface PageBlock {
   id: string;
@@ -23,6 +23,8 @@ export interface PageBlock {
   /** For a verse or a list: its lines or items, as the book has them. */
   lines?: string[];
   ordered?: boolean;
+  /** For a contents table: its entries, title and printed page, as the book has them. */
+  entries?: { title: string; page?: string }[];
   /** For a heading: 1 a chapter, 2 a section, 3 a sub-section, and so on. */
   level?: number;
 }
@@ -36,6 +38,8 @@ export interface ManifestPage {
   /** Stable for the life of the book. Bookmarks and reading progress store this, never the index. */
   id: string;
   chapterId: string;
+  /** The page number printed in the book, when the source records it. */
+  label?: string;
   /** Block ids, in reading order. */
   blocks: string[];
 }

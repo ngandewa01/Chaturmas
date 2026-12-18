@@ -26,25 +26,4 @@ describe('content/book source files', () => {
     expect(validateSource(source!)).toEqual([]);
     expect(validateManifest(buildPageManifest(source!))).toEqual([]);
   });
-
-  // A misread digit in a contents list usually breaks the ascending order, so this catches it for a human to check.
-  it('has contents entries whose printed page numbers never go backwards', () => {
-    if (!fs.existsSync(bookFile)) return;
-    const chapterDir = `${dir}/chapters`;
-    const chapters = fs.readdirSync(chapterDir).filter((f: string) => f.endsWith('.json')).map((f: string) => JSON.parse(fs.readFileSync(`${chapterDir}/${f}`, 'utf8')) as SourceChapter);
-    const toNumber = (d: string) => Number([...d].map((c) => '०१२३४५६७८९'.indexOf(c)).join(''));
-    const walk = (c: { sections: { blocks: { id: string; kind: string; items?: string[] }[]; sections: unknown[] }[] }): { id: string; items: string[] }[] =>
-      c.sections.flatMap((s) => [...s.blocks.filter((b) => b.kind === 'list').map((b) => ({ id: b.id, items: b.items ?? [] })), ...walk({ sections: s.sections as never })]);
-    for (const chapter of chapters.filter((c) => c.id.includes('.fm'))) {
-      for (const list of walk(chapter as never)) {
-        let last = 0;
-        for (const item of list.items) {
-          const m = / — ([०-९]+)$/.exec(item);
-          if (!m) continue; // an entry with no printed page number of its own
-          expect({ list: list.id, item, ok: toNumber(m[1]) >= last }).toEqual({ list: list.id, item, ok: true });
-          last = toNumber(m[1]);
-        }
-      }
-    }
-  });
 });

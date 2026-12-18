@@ -44,7 +44,7 @@ export function buildPageManifest(source: BookSource): BookManifest {
   for (const b of flat) {
     blocks[b.id] = toPageBlock(b);
     if (b.pageStart) {
-      pages.push({ id: b.pageStart.id, chapterId: b.chapterId, blocks: [] });
+      pages.push({ id: b.pageStart.id, chapterId: b.chapterId, ...(b.pageStart.label ? { label: b.pageStart.label } : {}), blocks: [] });
       for (const old of b.pageStart.replaces ?? []) (replacedBy[old] ??= []).push(b.pageStart.id);
     }
     pages[pages.length - 1].blocks.push(b.id);
@@ -68,5 +68,6 @@ function toPageBlock(b: FlatBlock): PageBlock {
   if (b.kind === 'heading') return { id: b.id, kind: 'heading', text: b.text, level: b.level };
   if (b.kind === 'list') return { id: b.id, kind: 'list', lines: b.lines, ordered: b.ordered };
   if (b.kind === 'verse') return { id: b.id, kind: 'verse', lines: b.lines };
+  if (b.kind === 'contents') return { id: b.id, kind: 'contents', entries: b.entries };
   return { id: b.id, kind: b.kind, text: b.text };
 }

@@ -65,3 +65,9 @@ for. Nothing here proves the text is right.
 | `contentsource.test.ts` "bookmark migration" | kept, renamed, split (ambiguous), split with the id kept, merged and removed cases, and a whole list |
 
 `validateSource` also stops a source that would produce an empty page or a wrong block count from ever becoming pages.
+
+## Contents tables and page labels (M2.31)
+
+`contents` blocks: `empty-block` (no entries, or an empty title), `bad-text` (malformed text, or a page that is not a number), `bad-order`
+(a page number lower than the one before). Page labels: a label in brackets, "(५)", belongs to the front-matter sequence and plain numbers
+to the body; each sequence must ascend, so a front-matter page and a body page can both be numbered 5 without clashing.

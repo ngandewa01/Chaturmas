@@ -92,11 +92,22 @@ export interface NoteBlock extends BlockBase {
   approvedBy: string;
   approvedOn: string; // YYYY-MM-DD
 }
+/** One line of a printed contents page: the title and the page number printed beside it, both as the book has them. */
+export interface ContentsEntry {
+  title: string;
+  /** As printed (Devanagari or Latin digits). Absent when the book gives the entry no number of its own. */
+  page?: string;
+}
+/** A table of contents as the book prints it. The app uses it to list and open entries; it is not a list of the app's own pages. */
+export interface ContentsBlock extends BlockBase {
+  kind: 'contents';
+  entries: ContentsEntry[];
+}
 /** Test content only: stands in for a block of text. Refused in a real source. */
 export interface PlaceholderBlock extends BlockBase {
   kind: 'placeholder';
 }
-export type SourceBlock = ParagraphBlock | ListBlock | VerseBlock | NoteBlock | PlaceholderBlock;
+export type SourceBlock = ParagraphBlock | ListBlock | VerseBlock | NoteBlock | ContentsBlock | PlaceholderBlock;
 
 /** A section or subsection, nested as deep as the book needs. Its title becomes a heading block. */
 export interface Section {
@@ -135,7 +146,7 @@ export interface BookSource {
 /** What a flattened block carries, in reading order. Headings come from chapter and section titles. */
 export type FlatBlock =
   | { id: string; kind: 'heading'; text: string; chapterId: string; level: number; pageStart?: PageStart; allowRepeat?: boolean }
-  | { id: string; kind: Exclude<SourceBlock['kind'], 'placeholder'>; text?: string; lines?: string[]; ordered?: boolean; chapterId: string; pageStart?: PageStart; allowRepeat?: boolean }
+  | { id: string; kind: Exclude<SourceBlock['kind'], 'placeholder'>; text?: string; lines?: string[]; ordered?: boolean; entries?: ContentsEntry[]; chapterId: string; pageStart?: PageStart; allowRepeat?: boolean }
   | { id: string; kind: 'placeholder'; chapterId: string; pageStart?: PageStart; allowRepeat?: boolean };
 
 /** The id of the heading block made from a chapter or section title. */
@@ -150,6 +161,7 @@ export function flattenSource(source: BookSource): FlatBlock[] {
       if (b.kind === 'paragraph' || b.kind === 'note') out.push({ ...base, kind: b.kind, text: b.text });
       else if (b.kind === 'list') out.push({ ...base, kind: 'list', lines: b.items, ordered: b.ordered });
       else if (b.kind === 'verse') out.push({ ...base, kind: 'verse', lines: b.lines });
+      else if (b.kind === 'contents') out.push({ ...base, kind: 'contents', entries: b.entries });
       else out.push({ ...base, kind: 'placeholder' });
     }
   };
@@ -167,4 +179,5 @@ export function flattenSource(source: BookSource): FlatBlock[] {
 }
 
 /** All the text of a flat block, for comparing and hashing. */
-export const textOf = (b: FlatBlock): string => ('lines' in b && b.lines ? b.lines.join('\n') : 'text' in b && b.text ? b.text : '');
+export const textOf = (b: FlatBlock): string =>
+  'entries' in b && b.entries ? b.entries.map((e) => `${e.title}\t${e.page ?? ''}`).join('\n') : 'lines' in b && b.lines ? b.lines.join('\n') : 'text' in b && b.text ? b.text : '';

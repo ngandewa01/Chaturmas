@@ -244,6 +244,44 @@ describe('release gate: scope of the permission and the source record', () => {
   });
 });
 
+describe('printed page labels in two sequences', () => {
+  it('keeps bracketed front-matter labels apart from the body labels', () => {
+    const s = make();
+    s.chapters[0].pageStart!.label = '(५)';
+    s.chapters[0].sections[0].pageStart!.label = '१';
+    s.chapters[1].pageStart!.label = '२';
+    expect(validateSource(s)).toEqual([]);
+  });
+  it('still refuses labels that go backwards inside one sequence', () => {
+    const s = make();
+    s.chapters[0].pageStart!.label = '(५)';
+    s.chapters[0].sections[0].pageStart!.label = '(४)';
+    expect(codes(validateSource(s))).toContain('bad-order');
+  });
+});
+
+describe('a printed contents table', () => {
+  const withContents = (entries: { title: string; page?: string }[]) => {
+    const s = make();
+    s.chapters[0].blocks.push({ id: 'tst.bc', kind: 'contents', entries });
+    s.chapters[0].pageStart!.expectedBlocks = (s.chapters[0].pageStart!.expectedBlocks ?? 0) + 1;
+    return s;
+  };
+  it('accepts entries with ascending printed pages, and entries with no page of their own', () => {
+    expect(validateSource(withContents([{ title: 'चाचणी एक', page: '१' }, { title: 'चाचणी दोन' }, { title: 'चाचणी तीन', page: '१०' }]))).toEqual([]);
+  });
+  it('refuses no entries, an empty title, a page that is not a number, and pages that go backwards', () => {
+    expect(codes(validateSource(withContents([])))).toContain('empty-block');
+    expect(codes(validateSource(withContents([{ title: ' ', page: '१' }])))).toContain('empty-block');
+    expect(codes(validateSource(withContents([{ title: 'चाचणी', page: 'दहा' }])))).toContain('bad-text');
+    expect(codes(validateSource(withContents([{ title: 'चाचणी एक', page: '११०' }, { title: 'चाचणी दोन', page: '१०१' }])))).toContain('bad-order');
+  });
+  it('is carried into the generated page with its entries', () => {
+    const m = buildPageManifest(withContents([{ title: 'चाचणी एक', page: '१' }]));
+    expect(m.blocks['tst.bc']).toEqual({ id: 'tst.bc', kind: 'contents', entries: [{ title: 'चाचणी एक', page: '१' }] });
+  });
+});
+
 describe('stable page ids and revisions', () => {
   it('inserting a page leaves the other page ids alone', () => {
     const before = buildPageManifest(make());

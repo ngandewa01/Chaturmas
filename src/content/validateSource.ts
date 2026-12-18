@@ -109,6 +109,17 @@ export function validateSource(source: BookSource): Issue[] {
       (b.lines ?? []).forEach((line, i) => {
         for (const p of textProblems(line)) add(p === 'empty' ? 'empty-block' : 'bad-text', b.id, `verse line ${i + 1}: ${p}`);
       });
+    } else if (b.kind === 'contents') {
+      if (!b.entries?.length) add('empty-block', b.id, 'contents has no entries');
+      let last = 0;
+      (b.entries ?? []).forEach((e, i) => {
+        for (const p of textProblems(e.title ?? '')) add(p === 'empty' ? 'empty-block' : 'bad-text', b.id, `contents entry ${i + 1}: ${p}`);
+        if (e.page === undefined) return;
+        const n = labelNumber(e.page);
+        if (n === null) add('bad-text', b.id, `contents entry ${i + 1}: page "${e.page}" is not a number`);
+        else if (n < last) add('bad-order', b.id, `contents entry ${i + 1}: page ${e.page} comes after a higher page number, so a digit may be misread`);
+        else last = n;
+      });
     } else if (b.kind === 'placeholder') {
       if (!source.isTestContent) add('placeholder-in-book', b.id, 'a placeholder block can only appear in a test source');
     }
@@ -126,13 +137,17 @@ export function validateSource(source: BookSource): Issue[] {
       pages.push({ id: b.pageStart.id, blocks: [b], start: b.pageStart });
     } else if (pages.length > 0) pages[pages.length - 1].blocks.push(b);
   }
-  let lastLabel = 0;
+  // Printed numbers may form two sequences: the front matter, whose numbers the book prints in brackets, "(५)", and the
+  // body. Each sequence must ascend on its own, and a bracketed label never equals a body label.
+  const lastLabel = { front: 0, body: 0 };
   for (const p of pages) {
     if (p.start.label !== undefined) {
-      const n = labelNumber(p.start.label);
+      const bracketed = /^\(.*\)$/.test(p.start.label.trim());
+      const n = labelNumber(bracketed ? p.start.label.trim().slice(1, -1) : p.start.label);
+      const seq = bracketed ? 'front' : 'body';
       if (n === null) add('bad-order', p.id, `page label "${p.start.label}" is not a number`);
-      else if (n <= lastLabel) add('bad-order', p.id, `page label ${p.start.label} does not come after ${lastLabel}`);
-      else lastLabel = n;
+      else if (n <= lastLabel[seq]) add('bad-order', p.id, `page label ${p.start.label} does not come after ${lastLabel[seq]}`);
+      else lastLabel[seq] = n;
     }
     if (p.start.expectedBlocks !== undefined && p.start.expectedBlocks !== p.blocks.length) {
       add('count-mismatch', p.id, `the book page holds ${p.start.expectedBlocks} blocks but the source has ${p.blocks.length}: something is missing or extra`);

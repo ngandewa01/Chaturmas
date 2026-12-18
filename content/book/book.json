@@ -20,9 +20,9 @@
     "transcribedFrom": "Photograph of printed page (५), the contents page, supplied by the owner; which copy and who holds it is not yet recorded"
   },
   "revision": {
-    "number": 1,
-    "date": "2026-12-17",
-    "note": "first entry: the contents page transcribed from a photograph, not yet reviewed against the book"
+    "number": 2,
+    "date": "2026-12-18",
+    "note": "the contents page is now structured (title and printed page per entry) instead of a bulleted list; text unchanged, still not reviewed against the book"
   },
   "chapterOrder": [
     "main.fm"

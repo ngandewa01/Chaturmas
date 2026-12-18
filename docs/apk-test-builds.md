@@ -298,3 +298,5 @@ uses the test source. In a preview build every page ends with "पूर्व�
 against the book and `validateForRelease` still refuses it. A preview build is for checking only: never a release. Bookmarks and the saved
 position made on the test pages are kept but hidden (their pages do not exist in the real source), and the reader starts on the real page.
 Each new chapter file must be imported in `src/content/realSource.ts`.
+
+In a preview build, स्तोत्रे व आरत्या (from the home screen) lists the printed contents entries (title and printed page); an entry opens its page once the page is in the app, and is dimmed until then. Nothing opens yet, because only the contents page itself is in the real source.
