@@ -1,5 +1,6 @@
 import React from 'react';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { IndexScreen } from '@/screens/IndexScreen';
 import { BookmarksProvider } from '@/state/BookmarksProvider';
@@ -153,6 +154,74 @@ describe('the index screen', () => {
     expect(fix.q.queryByTestId('index-preview-label')).toBeNull();
     await fireEvent.press(fix.q.getByTestId('index-entry-fixture.e1'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/reader', params: { page: 'main.p001' } });
+  });
+
+  it('restores the previous hierarchy when the search is cleared, even if parts were opened or closed while searching', async () => {
+    const { q } = await setup();
+    await fireEvent.press(q.getByTestId('index-group-b')); // browsing: b opened by the reader, a open by default
+    await fireEvent.changeText(q.getByTestId('index-search'), 'पाच');
+    await fireEvent.press(q.getByTestId('index-group-b')); // closes b while searching
+    expect(q.queryByText('चाचणी पाच')).toBeNull();
+    await fireEvent.press(q.getByTestId('index-search-clear'));
+    expect(q.getByText('चाचणी पाच')).toBeTruthy(); // b is open again, as before the search
+    expect(q.getByText('चाचणी एक')).toBeTruthy(); // a too
+    await fireEvent.press(q.getByTestId('index-group-a'));
+    await fireEvent.changeText(q.getByTestId('index-search'), 'तीन');
+    expect(q.getByText('चाचणी तीन')).toBeTruthy(); // a is opened by the result
+    await fireEvent.changeText(q.getByTestId('index-search'), '');
+    expect(q.queryByText('चाचणी एक')).toBeNull(); // a was closed before searching, so it is closed again
+  });
+
+  it('keeps the parts and sections around a search result, and a result opens its page', async () => {
+    const { q } = await setup();
+    await fireEvent.changeText(q.getByTestId('index-search'), 'तीन');
+    expect(q.getByText('पहिला भाग')).toBeTruthy();
+    expect(q.getByText('उपविभाग')).toBeTruthy();
+    expect(q.queryByText('दुसरा भाग')).toBeNull();
+    await fireEvent.press(q.getByTestId('index-entry-a#1'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/reader', params: { page: 'main.p003' } });
+  });
+
+  it('opens the page by its stable id, not by the printed number or its position', async () => {
+    const pages = BOOK_MANIFEST.pages.map((p, i) => (i === 1 ? { ...p, label: '9' } : p)); // printed 9 is the 2nd page
+    const man = { ...manifest, pages, index: [{ id: 'z', title: 'भाग', children: [{ id: 'z#0', title: 'चाचणी नऊ', page: '9' }] }] };
+    const { q } = await setup({ man });
+    await fireEvent.press(q.getByTestId('index-entry-z#0'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/reader', params: { page: 'main.p002' } });
+  });
+
+  it('tells a part from an entry: parts open (expanded state, button), entries navigate (link, no expanded state)', async () => {
+    const { q } = await setup({ position: 'main.p003' });
+    const part = q.getByTestId('index-group-a');
+    const entry = q.getByTestId('index-entry-a#0');
+    expect(part.props.accessibilityRole).toBe('button');
+    expect(part.props.accessibilityState).toHaveProperty('expanded');
+    expect(entry.props.accessibilityRole).toBe('link');
+    expect(entry.props.accessibilityState.expanded).toBeUndefined();
+  });
+
+  it('keeps the text of an entry whose page is not in the app readable: muted colour, never faded', async () => {
+    const { q } = await setup({ position: 'main.p003' });
+    const flat = StyleSheet.flatten(q.getByTestId('index-entry-a#2').props.style) ?? {};
+    expect(flat.opacity ?? 1).toBe(1);
+    expect(flat.minHeight).toBeGreaterThanOrEqual(40);
+    expect(flat.minHeight).toBeLessThan(48); // 40 px tall; hitSlop brings the touch area to 48
+    expect(q.getByTestId('index-entry-a#2').props.hitSlop).toEqual({ top: 4, bottom: 4 });
+  });
+
+  it('lets a long Marathi heading wrap beside its page number without overlapping it', async () => {
+    const long = 'अत्यंत दीर्घ शीर्षक असलेले चाचणी स्तोत्र जे एका ओळीत मावणार नाही आणि पुढील ओळीवर जाईल';
+    const man = { ...manifest, index: [{ id: 'z', title: 'भाग', children: [{ id: 'z#0', title: long, page: '1' }] }] };
+    const { q } = await setup({ man });
+    const title = q.getByText(long);
+    const page = within(q.getByTestId('index-entry-z#0')).getByText('1');
+    const t = StyleSheet.flatten(title.props.style);
+    const n = StyleSheet.flatten(page.props.style);
+    expect(title.props.numberOfLines).toBeUndefined(); // wraps, never cut off
+    expect(t.flex).toBe(1);
+    expect(t.flexShrink).toBe(1);
+    expect(n.flexShrink).toBe(0); // the number keeps its width; the title gives way
+    expect(n.minWidth).toBeGreaterThanOrEqual(36);
   });
 
   it('keeps no state in the reader: opening an entry only navigates', async () => {
