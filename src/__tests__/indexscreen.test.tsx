@@ -60,6 +60,7 @@ describe('the index screen', () => {
   it('shows the title, the count, and opens the first part (nothing is being read)', async () => {
     const { q } = await setup();
     expect(q.getByText('अनुक्रमणिका')).toBeTruthy();
+    expect(q.getByText('संपूर्ण चातुर्मास')).toBeTruthy(); // the book, under the screen title
     expect(q.getByTestId('index-count').props.children).toBe('4 नोंदी');
     expect(q.getByText('चाचणी एक')).toBeTruthy();
     expect(q.queryByText('चाचणी पाच')).toBeNull(); // the second part is closed

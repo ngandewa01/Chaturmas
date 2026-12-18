@@ -177,6 +177,7 @@ function ReaderBody({ initialPage }: { initialPage: number }) {
                 backLabel="ग्रंथ विभागात परत जा"
                 right={
                   <View style={{ flexDirection: 'row' }}>
+                    <IconButton icon="list-outline" label="अनुक्रमणिका" onPress={() => router.navigate('/toc')} testID="reader-index" />
                     <IconButton icon="text-outline" label="वाचन सेटिंग्ज" onPress={toggleSettings} active={showSettings} testID="reader-settings" />
                     {bookmark}
                   </View>

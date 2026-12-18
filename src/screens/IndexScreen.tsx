@@ -7,7 +7,8 @@ import { AppHeader, ScreenContainer } from '@/components/Layout';
 import { PressableScale } from '@/components/PressableScale';
 import { ReadingProgress } from '@/components/Controls';
 import { useAppTheme } from '@/theme/ThemeProvider';
-import { useBookmarks } from '@/state/BookmarksProvider';
+import { Reveal } from '@/components/Motion';
+import { BOOK_TITLE, useBookmarks } from '@/state/BookmarksProvider';
 import type { BookManifest } from '@/content/pageManifest';
 import { ancestorsOf, filterIndex, indexStatus, isGroup, leavesOf, type EntryState, type IndexItem } from '@/content/bookIndex';
 
@@ -60,7 +61,7 @@ export function IndexScreen({ manifest, items, fixture = false }: IndexScreenPro
 
   return (
     <ScreenContainer>
-      <AppHeader title="अनुक्रमणिका" onBack={() => router.back()} backLabel="मागे जा" />
+      <AppHeader title="अनुक्रमणिका" subtitle={BOOK_TITLE} onBack={() => router.back()} backLabel="मागे जा" />
       <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
         {fixture ? (
           <View testID="index-fixture-banner" accessible accessibilityRole="alert" style={{ borderWidth: 1, borderColor: colors.accentDark, borderRadius: radius.md, padding: space.sm, marginBottom: space.md }}>
@@ -191,11 +192,11 @@ function Node({ item, depth, status, isOpen, onToggle }: NodeProps) {
           ) : null}
         </PressableScale>
         {open ? (
-          <View style={{ borderLeftWidth: 1, borderLeftColor: colors.accent, marginLeft: 9, paddingLeft: space.xs }}>
+          <Reveal style={{ borderLeftWidth: 1, borderLeftColor: colors.accent, marginLeft: 9, paddingLeft: space.xs }}>
             {item.children.map((c) => (
               <Node key={c.id} item={c} depth={depth + 1} status={status} isOpen={isOpen} onToggle={onToggle} />
             ))}
-          </View>
+          </Reveal>
         ) : null}
       </View>
     );

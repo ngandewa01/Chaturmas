@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React, { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -15,7 +16,7 @@ jest.mock('@expo/vector-icons', () => {
   return { Ionicons: (props: { name: string }) => <RNText>{props.name}</RNText> };
 });
 let mockParams: { page?: string } = {};
-jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() }, useLocalSearchParams: () => mockParams }));
+jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn(), navigate: jest.fn() }, useLocalSearchParams: () => mockParams }));
 // The page turn is the real one; what the reader gives it is kept, for the tests to read.
 const mockTurnProps: { bleed?: unknown; shrink?: unknown }[] = [];
 jest.mock('@/components/BookPage', () => {
@@ -114,6 +115,14 @@ describe('the reader is the modern text reader only', () => {
     const last = BOOK_MANIFEST.pages.length;
     expect(q.getByText(`पान ${last} / ${last}`)).toBeTruthy();
     jest.useRealTimers();
+  });
+
+  it('has a clear way back to the index, which returns to the index screen without changing the page', async () => {
+    const q = await openWithMenu();
+    expect(q.getByTestId('reader-index').props.accessibilityLabel).toBe('अनुक्रमणिका');
+    await fireEvent.press(q.getByTestId('reader-index'));
+    expect(router.navigate).toHaveBeenCalledWith('/toc');
+    expect(q.getByText(`पान 1 / ${BOOK_MANIFEST.pages.length}`)).toBeTruthy();
   });
 
   it('opens the settings with text size and spacing, and no mode switch', async () => {
