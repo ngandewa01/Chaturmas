@@ -30,6 +30,8 @@ export interface PageBlock {
 export interface Chapter {
   id: string;
   title: string;
+  /** The chapter only demonstrates the reader; it is not book content. */
+  demo?: true;
 }
 
 /**
@@ -137,4 +139,4 @@ export const pageIndexOf = (m: BookManifest, pageId: string) => m.pages.findInde
  * build made with EXPO_PUBLIC_BOOK_SOURCE=real shows the real files in content/book instead (see realSource.ts); every
  * page of it is marked as an unreviewed preview until the release check is clean.
  */
-export const BOOK_MANIFEST: BookManifest = buildPageManifest(chooseSource(process.env.EXPO_PUBLIC_BOOK_SOURCE));
+export const BOOK_MANIFEST: BookManifest = buildPageManifest(chooseSource(process.env.EXPO_PUBLIC_BOOK_SOURCE, process.env.EXPO_PUBLIC_DEMO_PAGES === '1'));

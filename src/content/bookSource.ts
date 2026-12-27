@@ -130,6 +130,8 @@ export interface SourceChapter {
    * never a reader page. An index chapter holds only contents tables; a contents table can only be in an index chapter.
    */
   matter?: 'index';
+  /** Marks pages that only demonstrate the reader (page turning). Never part of the book: refused for release, labelled on the page. */
+  demo?: true;
   /** Blocks before the first section. */
   blocks: SourceBlock[];
   sections: Section[];

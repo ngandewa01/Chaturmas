@@ -190,6 +190,7 @@ export function validateSource(source: BookSource): Issue[] {
 export function validateForRelease(source: BookSource): Issue[] {
   const issues: Issue[] = [];
   const add = (code: string, at: string, message: string) => issues.push({ code, at, message });
+  for (const c of source.chapters) if (c.demo) add('demo-content', c.id, 'demonstration pages are not part of the book and cannot be released');
   if (source.isTestContent) add('test-content', 'source', 'this is test content and cannot be released');
   const r = source.rights;
   if (r.status !== 'confirmed') add('rights', 'source', 'rights to digitise and distribute the text are not confirmed');

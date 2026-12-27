@@ -1,10 +1,18 @@
 import { chooseSource } from '@/content/activeSource';
 import { loadRealSource } from '@/content/realSource';
 import { leavesOf, resolveIndex } from '@/content/bookIndex';
+import React from 'react';
+import { render } from '@testing-library/react-native';
+import { PageBlocks } from '@/components/PageBlocks';
+import { ThemeProvider } from '@/theme/ThemeProvider';
+import { paperThemes } from '@/theme/tokens';
+import { withDemoPages } from '@/content/demoPages';
 import { buildPageManifest } from '@/content/buildPages';
 import { validateManifest } from '@/content/pageManifest';
-import { validateForRelease } from '@/content/validateSource';
+import { validateForRelease, validateSource } from '@/content/validateSource';
 import { TEST_SOURCE } from '@/content/testSource';
+
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
 describe('choosing the source', () => {
   it('is the artificial test source unless a preview build asks for the real files', () => {
@@ -57,5 +65,34 @@ describe('the real index against the pages', () => {
     const leaves = leavesOf(resolveIndex(withPage));
     expect(leaves[0].pageId).toBe('main.p001');
     expect(leaves[4].pageId).toBeUndefined();
+  });
+});
+
+describe('the demonstration pages (preview builds only)', () => {
+  it('are not in the real source unless asked for; the flag adds them after the real files', () => {
+    expect(chooseSource('real').chapters.some((c) => c.demo)).toBe(false);
+    expect(chooseSource('real', true).chapters.map((c) => c.id)).toEqual(['main.fm', 'demo']);
+    expect(chooseSource(undefined, true)).toBe(TEST_SOURCE); // the flag changes nothing for the test source
+  });
+  const source = withDemoPages(loadRealSource());
+  const manifest = buildPageManifest(source);
+  it('give two sound reader pages (one page has nothing to turn to) and leave the printed index alone', () => {
+    expect(validateSource(source)).toEqual([]);
+    expect(validateManifest(manifest)).toEqual([]);
+    expect(manifest.pages.map((p) => p.id)).toEqual(['demo.p1', 'demo.p2']);
+    expect(manifest.chapters).toEqual([{ id: 'demo', title: 'नमुना पाने', demo: true }]);
+    expect(leavesOf(resolveIndex(manifest)).every((i) => i.pageId === undefined)).toBe(true); // no entry opens a demo page
+  });
+  it('can never be released', () => {
+    expect(validateForRelease(source).map((i) => i.code)).toContain('demo-content');
+  });
+  it('say on the page that it is not book content', async () => {
+    const q = await render(
+      <ThemeProvider initial="light">
+        <PageBlocks manifest={manifest} index={1} paper={paperThemes.cream} fontSize={18} lineSpacing={1.8} fontKey="serif" />
+      </ThemeProvider>,
+    );
+    expect(q.getByTestId('demo-label')).toBeTruthy();
+    expect(q.queryByTestId('preview-label')).toBeNull();
   });
 });

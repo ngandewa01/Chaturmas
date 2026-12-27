@@ -52,7 +52,7 @@ export function buildPageManifest(source: BookSource): BookManifest {
   }
   return {
     bookId: source.bookId,
-    chapters: source.chapters.filter((c) => c.matter !== 'index').map((c) => ({ id: c.id, title: c.title })),
+    chapters: source.chapters.filter((c) => c.matter !== 'index').map((c) => ({ id: c.id, title: c.title, ...(c.demo ? { demo: true as const } : {}) })),
     pages,
     ...(indexIds.size > 0 ? { index: buildIndex(source) } : {}),
     blocks,

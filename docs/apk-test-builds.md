@@ -300,3 +300,9 @@ position made on the test pages are kept but hidden (their pages do not exist in
 Each new chapter file must be imported in `src/content/realSource.ts`.
 
 In a preview build, स्तोत्रे व आरत्या (from the home screen) lists the printed contents entries (title and printed page); an entry opens its page once the page is in the app, and is dimmed until then. Nothing opens yet, because only the contents page itself is in the real source.
+
+## Demonstration pages (preview builds)
+
+`EXPO_PUBLIC_DEMO_PAGES=1` together with `EXPO_PUBLIC_BOOK_SOURCE=real` adds two dummy reader pages (`src/content/demoPages.ts`) after the real files, so the page
+turn can be tried while the book has no pages of its own. Two, because a single page has nothing to turn to. They are marked `demo`, say on the page
+that they are not book content, are not in the printed index, and make `validateForRelease` fail (`demo-content`). Without the flag nothing changes.
